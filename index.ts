@@ -30,9 +30,13 @@ const cfg = {
 };
 
 const MIN_FEES = 0.012, ROUND_TRIP_FEE_PCT = 0.15;
-const MAX_CANDLES = 500, MAX_MARKERS = 100, MAX_LOGS = 100;
+const MAX_CANDLES = Math.max(50, Math.min(1000, Number(Deno.env.get("MAX_CANDLES")) || 200));
+const MAX_MARKERS = 100, MAX_LOGS = 100;
 const CHART_TIMEFRAMES = [1, 5, 15, 60] as const;
 const CHART_RESET_INTERVAL_MS = 60 * 60 * 1000;
+const MIN_STRATEGY_CANDLES = 15;
+const GECKO_RETRIES = 4;
+const GECKO_REQUEST_GAP_MS = 1200;
 
 const JUP_ORDER_API = "https://api.jup.ag/swap/v2/order";
 const JUP_EXECUTE_API = "https://api.jup.ag/swap/v2/execute";
@@ -42,7 +46,7 @@ const FEE_API = ["https://", "api-v3.", "raydium.io", "/main/auto-fee"].join("")
 const TG_API = ["https://", "api.", "telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 const GECKO_OHLCV = (timeframe: "minute" | "hour", aggregate: number) =>
-  `https://api.geckoterminal.com/api/v2/networks/solana/pools/${SOL_POOL}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=1000&currency=usd`;
+  `https://api.geckoterminal.com/api/v2/networks/solana/pools/${SOL_POOL}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${MAX_CANDLES}&currency=usd`;
 
 let isTrading = false, isPaused = !AUTO_START, pos: "SOL" | "USDC" = "USDC";
 let lastPrice = 0, highPrice = 0, lowPrice = 0, entryPrice = 0, peakProfitPrice = 0, currentRSI = 50;
@@ -88,19 +92,12 @@ function cleanupOldData() {
 }
 
 function clearHourlyChartMemory() {
-  // Never mutate chart/strategy state in the middle of an active transaction.
-  if (isTrading) {
-    chartResetPending = true;
-    addLog("⏳ حان موعد تنظيف ذاكرة الرسم؛ سيتم بعد انتهاء العملية الحالية.");
-    return;
-  }
-  chartResetPending = false;
-  for (const series of Object.values(chartSeries)) series.length = 0;
-  emaLine.length = 0;
-  markers.length = 0;
-  currentRSI = 50;
+  cleanupOldData();
+  rebuildEMA();
+  currentRSI = calcRSI(candles);
   lastChartResetAt = Date.now();
-  addLog("🧹 تم مسح ذاكرة الشموع والمؤشرات تلقائياً بعد ساعة؛ لا توجد بيانات شموع محفوظة على القرص.");
+  chartResetPending = false;
+  addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة في RAM دون حفظ على القرص.`);
 }
 
 
@@ -109,9 +106,20 @@ function calcRSI(data: Candle[], period = 14): number {
   let gains = 0, losses = 0;
   for (let i = data.length - period; i < data.length; i++) {
     const diff = data[i].close - data[i - 1].close;
-    if (diff >= 0) gains += diff; else losses -= diff;
+    if (diff > 0) gains += diff;
+    else if (diff < 0) losses -= diff;
   }
-  return losses === 0 ? 100 : 100 - (100 / (1 + (gains / period) / (losses / period)));
+  if (gains === 0 && losses === 0) return 50;
+  if (losses === 0) return 100;
+  if (gains === 0) return 0;
+  const rs = gains / losses;
+  return 100 - (100 / (1 + rs));
+}
+
+function hasEnoughStrategyData(): boolean {
+  if (candles.length < MIN_STRATEGY_CANDLES + 1) return false;
+  const currentBucket = Math.floor(Date.now() / 60000) * 60;
+  return candles.filter(c => c.time < currentBucket).length >= MIN_STRATEGY_CANDLES;
 }
 
 function calculateEMA(source: Candle[], period = 20): number[] {
@@ -139,39 +147,63 @@ function parseOhlcvRows(rows: unknown): Candle[] {
     Number.isFinite(c.low) && Number.isFinite(c.close) && c.time > 0 &&
     c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
     c.high >= Math.max(c.open, c.close) && c.low <= Math.min(c.open, c.close)
-  ).sort((a: Candle, b: Candle) => a.time - b.time);
+  ).sort((a: Candle, b: Candle) => a.time - b.time)
+    .filter((c: Candle, i: number, all: Candle[]) => i === 0 || c.time !== all[i - 1].time);
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fetchGeckoHistory(unit: "minute" | "hour", aggregate: number): Promise<Candle[]> {
+  let lastError: unknown = "unknown error";
+  for (let attempt = 0; attempt < GECKO_RETRIES; attempt++) {
+    try {
+      const response = await fetch(GECKO_OHLCV(unit, aggregate), {
+        headers: { "Accept": "application/json;version=20230203" },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get("retry-after") || 0);
+        lastError = new Error("GeckoTerminal HTTP 429 (rate limit)");
+        if (attempt < GECKO_RETRIES - 1) {
+          const delay = retryAfter > 0 ? retryAfter * 1000 : Math.min(15000, 1800 * (2 ** attempt));
+          await sleep(delay + Math.floor(Math.random() * 500));
+        }
+        continue;
+      }
+      if (!response.ok) throw new Error(`GeckoTerminal HTTP ${response.status}`);
+      const json = await response.json();
+      return parseOhlcvRows(json?.data?.attributes?.ohlcv_list).slice(-MAX_CANDLES);
+    } catch (error) {
+      lastError = error;
+      if (attempt < GECKO_RETRIES - 1) await sleep(Math.min(10000, 1200 * (2 ** attempt)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 async function loadHistory() {
   const requests: Array<[number, "minute" | "hour", number]> = [
     [1, "minute", 1], [5, "minute", 5], [15, "minute", 15], [60, "hour", 1]
   ];
-  const results = await Promise.allSettled(requests.map(async ([, unit, aggregate]) => {
-    const response = await fetch(GECKO_OHLCV(unit, aggregate), {
-      headers: { "Accept": "application/json;version=20230203" },
-      signal: AbortSignal.timeout(9000)
-    });
-    if (!response.ok) throw new Error(`GeckoTerminal HTTP ${response.status}`);
-    const json = await response.json();
-    return parseOhlcvRows(json?.data?.attributes?.ohlcv_list);
-  }));
   let loaded = 0;
-  results.forEach((result, index) => {
-    const [timeframe] = requests[index];
-    if (result.status === "fulfilled" && result.value.length) {
-      chartSeries[timeframe].length = 0;
-      chartSeries[timeframe].push(...result.value.slice(-MAX_CANDLES));
-      loaded++;
-      addLog(`📊 تم تحميل ${result.value.length} شمعة تاريخية (${timeframe}m) إلى RAM`);
-    } else {
-      const detail = result.status === "rejected" ? String(result.reason) : "لا توجد بيانات";
-      addLog(`⚠️ تعذر تحميل تاريخ ${timeframe}m: ${detail}`);
+  for (const [timeframe, unit, aggregate] of requests) {
+    try {
+      const history = await fetchGeckoHistory(unit, aggregate);
+      if (history.length) {
+        chartSeries[timeframe].length = 0;
+        chartSeries[timeframe].push(...history);
+        loaded++;
+        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى RAM`);
+      } else addLog(`⚠️ لا توجد بيانات تاريخية للإطار ${timeframe}m`);
+    } catch (error) {
+      addLog(`⚠️ تعذر تحميل تاريخ ${timeframe}m بعد المحاولات: ${error}`);
     }
-  });
+    await sleep(GECKO_REQUEST_GAP_MS);
+  }
   cleanupOldData();
   rebuildEMA();
   currentRSI = calcRSI(candles);
-  if (!loaded) addLog("ℹ️ سيبدأ الرسم من الأسعار الحية؛ لم يتم إنشاء ملف لحفظ الشموع.");
+  if (!loaded) addLog("ℹ️ لم يتم تحميل التاريخ؛ سيجمع البوت الشموع من الأسعار الحية، ولن يتداول آلياً قبل اكتمال البيانات المطلوبة.");
 }
 
 function recordSeriesCandle(series: Candle[], price: number, intervalMinutes: number) {
@@ -228,7 +260,8 @@ async function refreshBalances() {
     conn.getParsedTokenAccountsByOwner(wallet.publicKey, { mint: new PublicKey(USDC_MINT) })
   ]);
   solBal = lamports / 1e9;
-  usdcBal = acc.value[0]?.account.data.parsed.info.tokenAmount.uiAmount || 0;
+  usdcBal = acc.value.reduce((sum, item) =>
+    sum + Number(item.account.data.parsed.info.tokenAmount.uiAmount || 0), 0);
 }
 
 async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> {
@@ -493,14 +526,18 @@ async function tick() {
     if (!Number.isFinite(p) || p <= 0) throw new Error("مصدر السعر أعاد قيمة غير صالحة");
     lastPrice = p; recordCandle(p);
 
+    if (!hasEnoughStrategyData()) {
+      if (!isPaused) addLog(`⏳ جمع بيانات الشموع: ${candles.length} شمعة؛ التداول الآلي محجوب حتى تتوفر ${MIN_STRATEGY_CANDLES} شمعة دقيقة مكتملة.`);
+      return;
+    }
     if (isPaused || Date.now() < cooldownUntil) return;
     if (highPrice === 0) highPrice = p;
     const curEMA = emaLine[emaLine.length - 1] || p;
 
     if (pos === "USDC") {
       if (!dipActive) {
-        if (p > highPrice) highPrice = p; else highPrice *= 0.99995;
-        const drop = ((highPrice - p) / highPrice) * 100;
+        highPrice = Math.max(highPrice, p);
+        const drop = Math.max(0, ((highPrice - p) / highPrice) * 100);
         addLog(`مراقبة [${activeSource}] | السعر: $${p.toFixed(2)} | هبوط: -${drop.toFixed(2)}% | RSI: ${currentRSI.toFixed(1)}`);
         if (drop >= cfg.dipTrigger || (currentRSI <= cfg.rsiMaxBuy && p < curEMA)) {
           dipActive = true; lowPrice = p;
@@ -578,7 +615,9 @@ Deno.serve({ port: PORT }, async (req) => {
       usdcBal: authorized ? usdcBal : 0, solBal: authorized ? solBal : 0,
       totalPnL, winCount, lossCount, cfg, candles: selectedCandles,
       ema: calculateEMA(selectedCandles, 20), markers, logs, timeframe,
-      chartResetAt: lastChartResetAt, nextChartResetAt: lastChartResetAt + CHART_RESET_INTERVAL_MS, chartStorage: "RAM_ONLY"
+      chartResetAt: lastChartResetAt, nextChartResetAt: lastChartResetAt + CHART_RESET_INTERVAL_MS,
+      chartStorage: "RAM_ONLY", strategyReady: hasEnoughStrategyData(),
+      strategyCandles: candles.length, maxCandles: MAX_CANDLES
     }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
   }
 
@@ -655,5 +694,5 @@ Deno.serve({ port: PORT }, async (req) => {
 });
 
 startEngine();
-// Volatile chart history is deliberately cleared every hour. No chart data is written to disk.
+// RAM-only chart maintenance every hour; history is retained up to MAX_CANDLES. No disk storage.
 setInterval(clearHourlyChartMemory, CHART_RESET_INTERVAL_MS);

@@ -1,0 +1,449 @@
+document.documentElement.dir = "rtl";
+document.body.style.cssText = "font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(circle at 15% 15%,#1e1b4b 0%,#090d16 45%,#04070d 100%);min-height:100vh;color:#f1f5f9;padding:18px;max-width:1080px;margin:auto;box-sizing:border-box";
+const el = (t, s, x = "") => { const e = document.createElement(t); if (s) e.style.cssText = s; e.innerText = x; return e; };
+const glass = "background:rgba(17,24,39,0.74);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(148,163,184,0.16);box-shadow:0 8px 32px rgba(0,0,0,0.45);border-radius:16px;";
+
+const topB = el("div", glass + "display:flex;justify-content:space-between;align-items:center;padding:14px 20px;margin-bottom:16px;flex-wrap:wrap;gap:10px");
+const bdg = el("span", "padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;background:#10b98122;color:#10b981;border:1px solid #10b981", "جاري الاتصال...");
+topB.append(el("h2", "margin:0;font-size:20px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;-webkit-text-fill-color:transparent", "⚡ منصة تداول سولانا | الشموع الاحترافية"), bdg);
+
+const grd = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:12px;margin-bottom:16px");
+const mk = (t, col = "#38bdf8") => {
+  const c = el("div", glass + "padding:14px 16px");
+  const v = el("div", "font-size:17px;font-weight:700;color:" + col, "-");
+  c.append(el("div", "font-size:12px;color:#94a3b8;margin-bottom:5px", t), v);
+  grd.append(c); return v;
+};
+const pV = mk("سعر SOL اللحظي", "#38bdf8");
+const rsiV = mk("مؤشر RSI (14)", "#f59e0b");
+const posV = mk("وضع البوت", "#fbbf24");
+const pnlV = mk("صافي الربح (الصافي)", "#10b981");
+const winV = mk("نسبة النجاح", "#60a5fa");
+const uV = mk("رصيد USDC", "#34d399");
+const sV = mk("رصيد SOL", "#c084fc");
+
+const ctrlBox = el("div", glass + "padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px");
+const lockInfo = el("span", "font-size:13px;color:#94a3b8", "🔒 التحكم والأرصدة مقفلة بكلمة مرور");
+const btnGrp = el("div", "display:flex;gap:8px;flex-wrap:wrap;align-items:center");
+const mkBtn = (txt, bg, col) => {
+  const b = el("button", "padding:8px 13px;border-radius:10px;border:1px solid " + col + ";background:" + bg + ";color:" + col + ";font-weight:600;font-size:13px;cursor:pointer;transition:all 0.2s", txt);
+  b.onmouseenter = () => b.style.opacity = "0.82";
+  b.onmouseleave = () => b.style.opacity = "1";
+  return b;
+};
+const unlockBtn = mkBtn("🔑 فتح القفل", "#38bdf822", "#38bdf8");
+const pauseBtn = mkBtn("▶️ تشغيل / إيقاف", "#10b98122", "#10b981");
+const buyBtn = mkBtn("🟢 شراء يدوي", "#10b98122", "#10b981");
+const sellBtn = mkBtn("🔴 بيع طارئ", "#ef444422", "#ef4444");
+const settingsToggleBtn = mkBtn("⚙️ لوحة الإعدادات الكاملة", "#a855f722", "#a855f7");
+const reclaimBtn = mkBtn("♻️ استرداد إيجار SOL", "#f59e0b22", "#f59e0b");
+const resetBtn = mkBtn("🧹 مسح السجل", "#94a3b822", "#94a3b8");
+
+const adminBtns = [pauseBtn, buyBtn, sellBtn, settingsToggleBtn, reclaimBtn, resetBtn];
+adminBtns.forEach(b => b.style.display = "none");
+btnGrp.append(unlockBtn, ...adminBtns);
+ctrlBox.append(lockInfo, btnGrp);
+
+const settingsPanel = el("div", glass + "padding:18px;margin-bottom:16px;display:none;border:1px solid rgba(168,85,247,0.35)");
+const spHead = el("div", "display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid rgba(148,163,184,0.15);padding-bottom:10px");
+spHead.append(el("span", "font-size:15px;font-weight:700;color:#e2e8f0", "⚙️ التحكم الكامل في استراتيجية البوت والغاز والمنصة"), el("span", "font-size:12px;color:#a855f7", "تُطبق التغييرات فوراً في الرام"));
+
+const spGrid = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px");
+const inputStyle = "width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:rgba(9,13,22,0.85);color:#f8fafc;font-size:13px;margin-top:4px";
+
+const mkField = (label, type = "number", step = "0.01", options = null) => {
+  const box = el("div", "");
+  box.append(el("label", "font-size:12px;color:#94a3b8;display:block", label));
+  let inp;
+  if (options) {
+    inp = document.createElement("select");
+    inp.style.cssText = inputStyle;
+    options.forEach(o => {
+      const opt = document.createElement("option");
+      opt.value = o.val; opt.innerText = o.txt;
+      inp.append(opt);
+    });
+  } else {
+    inp = document.createElement("input");
+    inp.type = type; inp.step = step;
+    inp.style.cssText = inputStyle;
+  }
+  box.append(inp);
+  spGrid.append(box);
+  return inp;
+};
+
+const inDex = mkField("منفذ التداول الأساسي (DEX)", "select", "", [
+  { val: "JUPITER", txt: "Jupiter (أقل عمولة + احتياطي Raydium)" },
+  { val: "RAYDIUM", txt: "Raydium (مباشر + احتياطي Jupiter)" }
+]);
+const inFee = mkField("مستوى رسوم الغاز (Priority Fee)", "select", "", [
+  { val: "20000", txt: "اقتصادي جداً (توفير 85% غاز)" },
+  { val: "35000", txt: "متوازن موصى به (توفير 80% غاز)" },
+  { val: "80000", txt: "سريع (لوقت الازدحام)" },
+  { val: "150000", txt: "فائق السرعة" }
+]);
+const inTradeSol = mkField("حجم الصفقة (SOL)", "number", "0.01");
+const inSlippage = mkField("الانزلاق السعري المسموح (%)", "number", "0.1");
+const inDip = mkField("نسبة الهبوط لترقب القاع (%)", "number", "0.1");
+const inBounce = mkField("نسبة الارتداد للشراء (%)", "number", "0.05");
+const inRsi = mkField("الحد الأقصى لـ RSI للشراء", "number", "1");
+const inTp = mkField("هدف تفعيل جني الربح (%)", "number", "0.1");
+const inTrail = mkField("التراجع من القمة للبيع (%)", "number", "0.05");
+const inSl = mkField("نسبة وقف الخسارة (%)", "number", "0.1");
+const inMaxLoss = mkField("إيقاف تلقائي بعد X خسائر", "number", "1");
+const inCooldown = mkField("مدة التهدئة بعد الخسارة (دقيقة)", "number", "1");
+
+const saveCfgBtn = mkBtn("💾 حفظ وتطبيق الإعدادات فوراً", "#10b98133", "#10b981");
+saveCfgBtn.style.width = "100%";
+saveCfgBtn.style.padding = "10px";
+settingsPanel.append(spHead, spGrid, saveCfgBtn);
+
+settingsToggleBtn.onclick = () => {
+  const isHidden = settingsPanel.style.display === "none";
+  settingsPanel.style.display = isHidden ? "block" : "none";
+  if (isHidden && latestData?.cfg) {
+    const c = latestData.cfg;
+    inDex.value = c.dexEngine;
+    inFee.value = String(c.maxFeeMicroLamports);
+    inTradeSol.value = c.tradeSol;
+    inSlippage.value = (c.slippageBps / 100).toFixed(2);
+    inDip.value = c.dipTrigger;
+    inBounce.value = c.buyBounce;
+    inRsi.value = c.rsiMaxBuy;
+    inTp.value = c.profitTrigger;
+    inTrail.value = c.trailDrop;
+    inSl.value = c.stopLoss;
+    inMaxLoss.value = c.maxConsecutiveLoss;
+    inCooldown.value = c.cooldownMinutes;
+  }
+};
+
+saveCfgBtn.onclick = () => {
+  sendCmd("UPDATE_CFG", {
+    dexEngine: inDex.value,
+    maxFeeMicroLamports: Number(inFee.value),
+    tradeSol: Number(inTradeSol.value),
+    slippageBps: Math.round(Number(inSlippage.value) * 100),
+    dipTrigger: Number(inDip.value),
+    buyBounce: Number(inBounce.value),
+    rsiMaxBuy: Number(inRsi.value),
+    profitTrigger: Number(inTp.value),
+    trailDrop: Number(inTrail.value),
+    stopLoss: Number(inSl.value),
+    maxConsecutiveLoss: Number(inMaxLoss.value),
+    cooldownMinutes: Number(inCooldown.value)
+  });
+};
+
+let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
+function updateLockUI() {
+  const unlocked = Boolean(adminPass);
+  unlockBtn.innerText = unlocked ? "🔒 قفل التحكم" : "🔑 فتح القفل";
+  lockInfo.innerText = unlocked ? "🛡️ وضع التحكم الكامل مفعل (الأرصدة والإعدادات متاحة)" : "🔒 الأرصدة والتحكم مخفية (اضغط فتح القفل لإدخال ADMIN_PASS)";
+  lockInfo.style.color = unlocked ? "#10b981" : "#94a3b8";
+  adminBtns.forEach(b => b.style.display = unlocked ? "inline-block" : "none");
+  if (!unlocked) settingsPanel.style.display = "none";
+}
+updateLockUI();
+
+unlockBtn.onclick = () => {
+  if (adminPass) {
+    adminPass = "";
+    sessionStorage.removeItem("sol_admin_pass");
+    updateLockUI();
+    ref();
+    return;
+  }
+  const p = prompt("أدخل كلمة المرور السرية (ADMIN_PASS):");
+  if (p && p.trim()) {
+    adminPass = p.trim();
+    sessionStorage.setItem("sol_admin_pass", adminPass);
+    updateLockUI();
+    ref();
+  }
+};
+
+async function sendCmd(action, payload = {}) {
+  if (!adminPass) return alert("يرجى إدخال كلمة المرور أولاً");
+  if (["BUY", "SELL", "RESET_STATS", "RECLAIM_RENT"].includes(action) && !confirm("هل أنت متأكد من تنفيذ الأمر: " + action + " ؟")) return;
+  try {
+    const res = await fetch("/api/control", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-pass": adminPass },
+      body: JSON.stringify({ action, ...payload })
+    });
+    const j = await res.json();
+    if (!res.ok) {
+      alert("❌ مرفوض: " + (j.error || "حدث خطأ"));
+      if (res.status === 401) {
+        adminPass = "";
+        sessionStorage.removeItem("sol_admin_pass");
+        updateLockUI();
+      }
+      return;
+    }
+    if (j.msg) alert(j.msg);
+    ref();
+  } catch {
+    alert("⚠️ تعذر الاتصال بالخادم");
+  }
+}
+pauseBtn.onclick = () => sendCmd("TOGGLE_PAUSE");
+buyBtn.onclick = () => sendCmd("BUY");
+sellBtn.onclick = () => sendCmd("SELL");
+reclaimBtn.onclick = () => sendCmd("RECLAIM_RENT");
+resetBtn.onclick = () => sendCmd("RESET_STATS");
+
+const chartWrap = el("div", glass + "padding:16px;margin-bottom:16px;position:relative");
+const chartHead = el("div", "display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px");
+chartHead.append(el("span", "font-size:14px;font-weight:600;color:#e2e8f0", "📊 مخطط الشموع اليابانية متعدد الأطر + EMA 20"), el("span", "font-size:12px;color:#94a3b8", "🟡 EMA 20 | 🟣 الدخول | 🟢 الهدف | 🔴 وقف الخسارة"));
+const timeframeBar = el("div", "display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px");
+let selectedTimeframe = 1;
+const timeframeButtons = new Map();
+for (const tf of [1, 5, 15, 60]) {
+  const label = tf === 60 ? "1 ساعة" : `${tf} دقيقة`;
+  const b = mkBtn(label, tf === 1 ? "#38bdf833" : "#0f172a", tf === 1 ? "#38bdf8" : "#94a3b8");
+  b.onclick = () => {
+    selectedTimeframe = tf;
+    timeframeButtons.forEach((button, key) => {
+      button.style.background = key === tf ? "#38bdf833" : "#0f172a";
+      button.style.borderColor = key === tf ? "#38bdf8" : "#475569";
+      button.style.color = key === tf ? "#38bdf8" : "#94a3b8";
+    });
+    ref();
+  };
+  timeframeButtons.set(tf, b);
+  timeframeBar.append(b);
+}
+const ramStatus = el("span", "align-self:center;margin-inline-start:6px;color:#94a3b8;font-size:11px", "RAM فقط · مسح تلقائي كل ساعة");
+timeframeBar.append(ramStatus);
+const tip = el("div", "position:absolute;top:52px;right:24px;background:rgba(15,23,42,0.94);border:1px solid rgba(56,189,248,0.4);padding:6px 12px;border-radius:8px;font-size:12px;font-family:monospace;color:#e2e8f0;pointer-events:none;display:none;direction:ltr", "");
+const cvs = document.createElement("canvas");
+cvs.style.cssText = "width:100%;height:360px;display:block;border-radius:10px;background:rgba(8,12,22,0.8);cursor:crosshair";
+chartWrap.append(chartHead, timeframeBar, tip, cvs);
+
+const lBox = el("div", glass + "padding:16px");
+const lLst = el("div", "max-height:240px;overflow-y:auto;font-family:monospace;font-size:12px;line-height:1.7");
+lBox.append(el("div", "font-size:14px;font-weight:600;color:#e2e8f0;margin-bottom:10px", "📜 السجل المباشر والمؤشرات"), lLst);
+
+document.body.append(topB, grd, ctrlBox, settingsPanel, chartWrap, lBox);
+
+let latestData = null, smoothPrice = 0, lastLogHash = "", hoverX = -1;
+
+cvs.addEventListener("mousemove", e => { const r = cvs.getBoundingClientRect(); hoverX = e.clientX - r.left; });
+cvs.addEventListener("mouseleave", () => { hoverX = -1; tip.style.display = "none"; });
+cvs.addEventListener("touchmove", e => { if (e.touches[0]) { const r = cvs.getBoundingClientRect(); hoverX = e.touches[0].clientX - r.left; } });
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = cvs.clientWidth, H = 360;
+  if (cvs.width !== Math.round(W * dpr) || cvs.height !== Math.round(H * dpr)) {
+    cvs.width = W * dpr; cvs.height = H * dpr;
+  }
+}
+window.addEventListener("resize", resizeCanvas);
+
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  if (!latestData || !latestData.candles || !latestData.candles.length) return;
+
+  const targetP = Number(latestData.lastPrice || 0);
+  if (smoothPrice === 0) smoothPrice = targetP;
+  else smoothPrice += (targetP - smoothPrice) * 0.14;
+
+  pV.innerText = "$" + smoothPrice.toFixed(2);
+
+  resizeCanvas();
+  const dpr = window.devicePixelRatio || 1;
+  const W = cvs.clientWidth, H = 360;
+  const ctx = cvs.getContext("2d");
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const list = latestData.candles.map((c, idx) =>
+    idx === latestData.candles.length - 1
+      ? { ...c, close: smoothPrice, high: Math.max(c.high, smoothPrice), low: Math.min(c.low, smoothPrice) }
+      : c
+  );
+
+  const padL = 12, padR = 68, padT = 20, padB = 28;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  const ep = Number(latestData.entryPrice || 0);
+  const tp = ep > 0 ? ep * (1 + latestData.cfg.profitTrigger / 100) : 0;
+  const sl = ep > 0 ? ep * (1 - latestData.cfg.stopLoss / 100) : 0;
+
+  let minP = Infinity, maxP = -Infinity;
+  list.forEach(c => { if (c.low < minP) minP = c.low; if (c.high > maxP) maxP = c.high; });
+  if (ep > 0 && latestData.position === "SOL") {
+    minP = Math.min(minP, sl); maxP = Math.max(maxP, tp);
+  }
+  const span = Math.max(maxP - minP, 0.05);
+  minP -= span * 0.08; maxP += span * 0.08;
+  const yOf = p => padT + ((maxP - p) / (maxP - minP)) * plotH;
+
+  ctx.strokeStyle = "rgba(148,163,184,0.09)";
+  ctx.lineWidth = 1;
+  ctx.font = "11px monospace";
+  ctx.fillStyle = "#94a3b8";
+  for (let i = 0; i <= 5; i++) {
+    const val = minP + ((maxP - minP) * (i / 5));
+    const y = yOf(val);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText("$" + val.toFixed(2), W - padR + 6, y + 4);
+  }
+
+  if (ep > 0 && latestData.position === "SOL") {
+    const drawLvl = (price, color, label) => {
+      const y = yOf(price);
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillText(label + " $" + price.toFixed(2), padL + 6, y - 4);
+      ctx.restore();
+    };
+    drawLvl(ep, "#c084fc", "Entry");
+    drawLvl(tp, "#10b981", "TP");
+    drawLvl(sl, "#ef4444", "SL");
+  }
+
+  const count = list.length;
+  const step = plotW / Math.max(count, 15);
+  const bodyW = Math.max(Math.min(step * 0.65, 14), 3);
+
+  const ema = latestData.ema || [];
+  if (ema.length > 1) {
+    ctx.beginPath();
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.8;
+    ema.forEach((v, i) => {
+      const x = padL + i * step + step / 2, y = yOf(v);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  list.forEach((c, i) => {
+    const x = padL + i * step + step / 2;
+    const isUp = c.close >= c.open;
+    const col = isUp ? "#10b981" : "#ef4444";
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = 1.3;
+
+    ctx.beginPath();
+    ctx.moveTo(x, yOf(c.high));
+    ctx.lineTo(x, yOf(c.low));
+    ctx.stroke();
+
+    const yO = yOf(c.open), yC = yOf(c.close);
+    ctx.fillRect(x - bodyW / 2, Math.min(yO, yC), bodyW, Math.max(Math.abs(yC - yO), 2));
+
+    (latestData.markers || []).forEach(m => {
+      if (m.time >= c.time && m.time < c.time + selectedTimeframe * 60) {
+        const isBuy = m.type === "BUY";
+        const my = isBuy ? yOf(c.low) + 14 : yOf(c.high) - 14;
+        ctx.fillStyle = isBuy ? "#10b981" : "#ef4444";
+        ctx.beginPath();
+        if (isBuy) { ctx.moveTo(x, my - 8); ctx.lineTo(x - 6, my + 4); ctx.lineTo(x + 6, my + 4); }
+        else { ctx.moveTo(x, my + 8); ctx.lineTo(x - 6, my - 4); ctx.lineTo(x + 6, my - 4); }
+        ctx.fill();
+      }
+    });
+
+    if (i % Math.ceil(count / 6) === 0) {
+      const d = new Date(c.time * 1000);
+      const lbl = d.getHours().toString().padStart(2, "0") + ":" + d.getMinutes().toString().padStart(2, "0");
+      ctx.fillStyle = "#64748b";
+      ctx.fillText(lbl, x - 14, H - 8);
+    }
+  });
+
+  if (hoverX >= padL && hoverX <= W - padR) {
+    const idx = Math.min(Math.max(Math.floor((hoverX - padL) / step), 0), list.length - 1);
+    const hc = list[idx];
+    if (hc) {
+      const hx = padL + idx * step + step / 2;
+      ctx.strokeStyle = "rgba(226,232,240,0.25)";
+      ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, H - padB); ctx.stroke();
+      const d = new Date(hc.time * 1000);
+      const ts = d.getHours().toString().padStart(2, "0") + ":" + d.getMinutes().toString().padStart(2, "0");
+      tip.style.display = "block";
+      tip.innerText = `[${ts}] O:$${hc.open.toFixed(2)} H:$${hc.high.toFixed(2)} L:$${hc.low.toFixed(2)} C:$${hc.close.toFixed(2)}`;
+    }
+  }
+
+  if (smoothPrice > 0) {
+    const ly = yOf(smoothPrice);
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.beginPath(); ctx.moveTo(padL, ly); ctx.lineTo(W - padR, ly); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#0284c7";
+    ctx.fillRect(W - padR + 2, ly - 9, padR - 4, 18);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("$" + smoothPrice.toFixed(2), W - padR + 5, ly + 4);
+  }
+  ctx.restore();
+}
+
+async function ref() {
+  try {
+    const headers = adminPass ? { "x-admin-pass": adminPass } : {};
+    const res = await fetch(`/api/status?timeframe=${selectedTimeframe}`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
+    latestData = d;
+    const resetIn = Math.max(0, Math.ceil((Number(d.nextChartResetAt || 0) - Date.now()) / 60000));
+    ramStatus.innerText = `RAM فقط · تنظيف بعد ${resetIn} دقيقة`;
+    chartHead.firstChild.innerText = `📊 الشموع اليابانية (${selectedTimeframe === 60 ? "1 ساعة" : selectedTimeframe + " دقيقة"}) + EMA 20`;
+
+    bdg.innerText = (d.isReal ? "🟢 محفظة حقيقية" : "🧪 محاكاة تجريبية") + " | " + d.cfg.dexEngine;
+    bdg.style.color = d.isReal ? "#10b981" : "#f59e0b";
+    bdg.style.borderColor = d.isReal ? "#10b981" : "#f59e0b";
+    bdg.style.background = d.isReal ? "#10b98122" : "#f59e0b22";
+
+    const rsi = Number(d.rsi || 50);
+    rsiV.innerText = rsi.toFixed(1);
+    rsiV.style.color = rsi <= d.cfg.rsiMaxBuy ? "#10b981" : rsi >= 70 ? "#ef4444" : "#f59e0b";
+
+    posV.innerText = d.isPaused ? "⏸️ متوقف مؤقتاً" : (d.position === "SOL" ? "🚀 داخل صفقة (SOL)" : "🔎 يترقب فرصة (USDC)");
+    posV.style.color = d.isPaused ? "#94a3b8" : (d.position === "SOL" ? "#38bdf8" : "#fbbf24");
+    pauseBtn.innerText = d.isPaused ? "▶️ استئناف التداول" : "⏸️ إيقاف مؤقت";
+
+    const pnl = Number(d.totalPnL || 0);
+    pnlV.innerText = (pnl >= 0 ? "+" : "") + "$" + pnl.toFixed(2);
+    pnlV.style.color = pnl >= 0 ? "#10b981" : "#ef4444";
+
+    const totalT = d.winCount + d.lossCount;
+    const rate = totalT > 0 ? ((d.winCount / totalT) * 100).toFixed(0) + "% (" + d.winCount + "/" + totalT + ")" : "0% (0/0)";
+    winV.innerText = rate;
+
+    if (d.authorized) {
+      uV.innerText = "$" + Number(d.usdcBal || 0).toFixed(2);
+      sV.innerText = Number(d.solBal || 0).toFixed(4) + " SOL";
+    } else {
+      uV.innerText = "****";
+      sV.innerText = "****";
+    }
+
+    const hash = (d.logs || []).join("|");
+    if (hash !== lastLogHash) {
+      lastLogHash = hash;
+      lLst.innerHTML = "";
+      (d.logs || []).forEach(line => {
+        const row = el("div", "padding:4px 8px;border-bottom:1px solid rgba(148,163,184,0.08);color:#cbd5e1", line);
+        lLst.append(row);
+      });
+    }
+  } catch {}
+}
+
+requestAnimationFrame(renderLoop);
+ref();
+setInterval(ref, 2500);

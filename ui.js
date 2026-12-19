@@ -370,7 +370,7 @@ function renderLoop() {
 
   resizeCanvas();
   const dpr = window.devicePixelRatio || 1;
-  const W = cvs.clientWidth, H = 360;
+  const W = cvs.clientWidth, H = cvs.clientHeight || 360;
   const ctx = cvs.getContext("2d");
   ctx.save();
   ctx.scale(dpr, dpr);

@@ -1,0 +1,25 @@
+name: Deno validation
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check application types
+        run: deno check index.ts
+      - name: Check dashboard JavaScript syntax
+        run: deno eval "new Function(await Deno.readTextFile('ui.js')); console.log('ui.js syntax OK')"

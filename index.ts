@@ -753,7 +753,12 @@ Deno.serve({ port: PORT }, async (req) => {
   if (url.pathname === "/ui.js") {
     try {
       const js = await Deno.readTextFile("./ui.js");
-      return new Response(js, { headers: { "Content-Type": "application/javascript; charset=utf-8" } });
+      return new Response(js, { headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin"
+      } });
     } catch {
       return new Response("alert('ملف ui.js غير موجود');", { headers: { "Content-Type": "application/javascript; charset=utf-8" } });
     }
@@ -769,7 +774,10 @@ Deno.serve({ port: PORT }, async (req) => {
       authorized,
       isReal: Boolean(wallet),
       isPaused,
+      isTrading,
       position: pos,
+      activeSource,
+      cooldownUntil,
       lastPrice,
       entryPrice,
       rsi: currentRSI,
@@ -885,9 +893,27 @@ Deno.serve({ port: PORT }, async (req) => {
     }
   }
 
-  const html = ["<!DOCTYPE html>", '<html lang="ar">', "<head>", '<meta charset="UTF-8" />', '<meta name="viewport" content="width=device-width, initial-scale=1.0" />', "<title>منصة تداول سولانا المتكاملة</title>", "</head>", "<body>", '<script src="/ui.js"></script>', "</body>", "</html>"].join("\n");
+  const html = [
+    "<!DOCTYPE html>",
+    '<html lang="ar" dir="rtl">',
+    "<head>",
+    '<meta charset="UTF-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
+    '<meta name="theme-color" content="#080a14" />',
+    '<meta name="description" content="لوحة تحكم تداول Solana مع مؤشرات السوق وإدارة المخاطر ومخطط الشموع." />',
+    "<title>NOXBOT | منصة تداول سولانا</title>",
+    "</head>",
+    "<body>",
+    '<script src="/ui.js" defer></script>',
+    "</body>",
+    "</html>"
+  ].join("\n");
   const h = new Headers();
-  h.set("Content-Type", ["text", "/", "html; charset=utf-8"].join(""));
+  h.set("Content-Type", "text/html; charset=utf-8");
+  h.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("Referrer-Policy", "same-origin");
+  h.set("X-Frame-Options", "DENY");
   return new Response(html, { headers: h });
 });
 

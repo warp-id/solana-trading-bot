@@ -18,23 +18,33 @@ const cfg = {
   dexEngine: "JUPITER" as "JUPITER" | "RAYDIUM",
   maxFeeMicroLamports: 35000,
   slippageBps: 100,
-  tradeSol: 0.05,
-  dipTrigger: 1.5,
-  buyBounce: 0.35,
+  tradeSol: 0.05,           // الحجم الأساسي (أو الحد الأقصى إذا كان الرصيد أقل)
+  useDynamicSize: true,     // يحسب حجم الصفقة حسب الرصيد المتاح
+  sizePctOfBalance: 25,     // نسبة من رصيد USDC (عند التفعيل)
+  dipTrigger: 1.6,
+  buyBounce: 0.40,
+  cancelDipBounce: 2.2,     // إلغاء مراقبة القاع إذا ارتد بقوة بدون شراء
   rsiMaxBuy: 38,
-  profitTrigger: 2.5,
-  trailDrop: 0.4,
-  stopLoss: 2.2,
-  maxConsecutiveLoss: 3,
-  cooldownMinutes: 15
+  rsiPeriod: 14,
+  profitTrigger: 2.6,
+  trailDrop: 0.45,
+  stopLoss: 2.0,
+  maxConsecutiveLoss: 2,
+  cooldownMinutes: 18,
+  maxDailyLoss: 4.0,        // أقصى خسارة يومية بالدولار (تقديري)
+  requireUptrend: true,     // يمنع الشراء إذا كان السعر تحت EMA بقوة
+  emaTrendGapPct: 0.8,      // أقصى بُعد تحت EMA للسماح بالشراء (%)
+  minNetProfitPct: 0.35     // لا يبيع بجني ربح إذا كان الصافي بعد الرسوم أقل من هذا
 };
 
-const MIN_FEES = 0.012, ROUND_TRIP_FEE_PCT = 0.15;
+const MIN_FEES = 0.012;
+const ROUND_TRIP_FEE_PCT = 0.18;
 const MAX_CANDLES = Math.max(50, Math.min(1000, Number(Deno.env.get("MAX_CANDLES")) || 200));
-const MAX_MARKERS = 100, MAX_LOGS = 100;
+const MAX_MARKERS = 100;
+const MAX_LOGS = 120;
 const CHART_TIMEFRAMES = [1, 5, 15, 60] as const;
 const CHART_RESET_INTERVAL_MS = 60 * 60 * 1000;
-const MIN_STRATEGY_CANDLES = 15;
+const MIN_STRATEGY_CANDLES = 18;
 const GECKO_RETRIES = 4;
 const GECKO_REQUEST_GAP_MS = 1200;
 
@@ -48,19 +58,55 @@ const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 const GECKO_OHLCV = (timeframe: "minute" | "hour", aggregate: number) =>
   `https://api.geckoterminal.com/api/v2/networks/solana/pools/${SOL_POOL}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${MAX_CANDLES}&currency=usd`;
 
-let isTrading = false, isPaused = !AUTO_START, pos: "SOL" | "USDC" = "USDC";
-let lastPrice = 0, highPrice = 0, lowPrice = 0, entryPrice = 0, peakProfitPrice = 0, currentRSI = 50;
-let heldSolAmount = cfg.tradeSol, dipActive = false, profitTrailActive = false, cooldownUntil = 0;
-let usdcBal = 100.0, solBal = 0.0, totalPnL = 0, winCount = 0, lossCount = 0, consecutiveLosses = 0;
+let isTrading = false;
+let isPaused = !AUTO_START;
+let pos: "SOL" | "USDC" = "USDC";
+let lastPrice = 0;
+let highPrice = 0;
+let lowPrice = 0;
+let entryPrice = 0;
+let peakProfitPrice = 0;
+let currentRSI = 50;
+let heldSolAmount = cfg.tradeSol;
+let dipActive = false;
+let profitTrailActive = false;
+let cooldownUntil = 0;
+let usdcBal = 100.0;
+let solBal = 0.0;
+let totalPnL = 0;
+let winCount = 0;
+let lossCount = 0;
+let consecutiveLosses = 0;
+let dailyPnL = 0;
+let dailyResetAt = startOfUtcDay(Date.now());
 let activeSource = "Jupiter";
+let lastMonitorLogAt = 0;
+let lastMonitorKey = "";
 
 interface Candle { time: number; open: number; high: number; low: number; close: number; }
 interface Marker { time: number; type: "BUY" | "SELL"; price: number; }
-const logs: string[] = [], candles: Candle[] = [], markers: Marker[] = [], emaLine: number[] = [];
-// All chart candles are volatile RAM-only data. Strategy calculations use the 1m series.
+
+const logs: string[] = [];
+const candles: Candle[] = [];
+const markers: Marker[] = [];
+const emaLine: number[] = [];
 const chartSeries: Record<number, Candle[]> = { 1: candles, 5: [], 15: [], 60: [] };
 let lastChartResetAt = Date.now();
 let chartResetPending = false;
+
+function startOfUtcDay(ts: number): number {
+  const d = new Date(ts);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+function ensureDailyReset() {
+  const today = startOfUtcDay(Date.now());
+  if (today !== dailyResetAt) {
+    dailyPnL = 0;
+    dailyResetAt = today;
+    addLog("📅 تم تصفير الخسارة/الربح اليومي مع بداية يوم جديد (UTC).");
+  }
+}
 
 const addLog = (m: string) => {
   const t = new Date().toLocaleTimeString("en-US", { hour12: false });
@@ -81,6 +127,14 @@ const notify = async (m: string) => {
   }
 };
 
+function softLog(key: string, message: string, minIntervalMs = 12000) {
+  const now = Date.now();
+  if (key === lastMonitorKey && now - lastMonitorLogAt < minIntervalMs) return;
+  lastMonitorKey = key;
+  lastMonitorLogAt = now;
+  addLog(message);
+}
+
 function cleanupOldData() {
   for (const series of Object.values(chartSeries)) {
     while (series.length > MAX_CANDLES) series.shift();
@@ -94,25 +148,39 @@ function cleanupOldData() {
 function clearHourlyChartMemory() {
   cleanupOldData();
   rebuildEMA();
-  currentRSI = calcRSI(candles);
+  currentRSI = calcRSI(candles, cfg.rsiPeriod);
   lastChartResetAt = Date.now();
   chartResetPending = false;
   addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة في RAM دون حفظ على القرص.`);
 }
 
-
+/** Wilder's RSI — أكثر سلاسة من الحساب البسيط */
 function calcRSI(data: Candle[], period = 14): number {
   if (data.length <= period) return 50;
-  let gains = 0, losses = 0;
-  for (let i = data.length - period; i < data.length; i++) {
+
+  let avgGain = 0;
+  let avgLoss = 0;
+
+  for (let i = 1; i <= period; i++) {
     const diff = data[i].close - data[i - 1].close;
-    if (diff > 0) gains += diff;
-    else if (diff < 0) losses -= diff;
+    if (diff >= 0) avgGain += diff;
+    else avgLoss -= diff;
   }
-  if (gains === 0 && losses === 0) return 50;
-  if (losses === 0) return 100;
-  if (gains === 0) return 0;
-  const rs = gains / losses;
+  avgGain /= period;
+  avgLoss /= period;
+
+  for (let i = period + 1; i < data.length; i++) {
+    const diff = data[i].close - data[i - 1].close;
+    const gain = diff > 0 ? diff : 0;
+    const loss = diff < 0 ? -diff : 0;
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+  }
+
+  if (avgGain === 0 && avgLoss === 0) return 50;
+  if (avgLoss === 0) return 100;
+  if (avgGain === 0) return 0;
+  const rs = avgGain / avgLoss;
   return 100 - (100 / (1 + rs));
 }
 
@@ -202,7 +270,7 @@ async function loadHistory() {
   }
   cleanupOldData();
   rebuildEMA();
-  currentRSI = calcRSI(candles);
+  currentRSI = calcRSI(candles, cfg.rsiPeriod);
   if (!loaded) addLog("ℹ️ لم يتم تحميل التاريخ؛ سيجمع البوت الشموع من الأسعار الحية، ولن يتداول آلياً قبل اكتمال البيانات المطلوبة.");
 }
 
@@ -224,7 +292,7 @@ function recordSeriesCandle(series: Candle[], price: number, intervalMinutes: nu
 function recordCandle(price: number) {
   for (const timeframe of CHART_TIMEFRAMES) recordSeriesCandle(chartSeries[timeframe], price, timeframe);
   rebuildEMA();
-  currentRSI = calcRSI(candles);
+  currentRSI = calcRSI(candles, cfg.rsiPeriod);
 }
 
 function recordMarker(type: "BUY" | "SELL", price: number) {
@@ -262,6 +330,19 @@ async function refreshBalances() {
   solBal = lamports / 1e9;
   usdcBal = acc.value.reduce((sum, item) =>
     sum + Number(item.account.data.parsed.info.tokenAmount.uiAmount || 0), 0);
+}
+
+/** حجم الصفقة بالـ SOL مع احترام الرصيد والإعدادات */
+function resolveTradeSol(price: number): number {
+  if (!cfg.useDynamicSize || price <= 0) return cfg.tradeSol;
+  const usableUsdc = Math.max(0, usdcBal * 0.97);
+  const byPct = (usableUsdc * (cfg.sizePctOfBalance / 100)) / price;
+  const size = Math.min(cfg.tradeSol, byPct);
+  return Math.max(0.01, Number(size.toFixed(4)));
+}
+
+function estimateRoundTripFeesUsd(solAmount: number, price: number): number {
+  return (solAmount * price) * (ROUND_TRIP_FEE_PCT / 100) + 0.02;
 }
 
 async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> {
@@ -471,24 +552,42 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 
 async function executeBuy(p: number, reason: string) {
   if (p <= 0) throw new Error("السعر غير متاح حالياً");
-  const requiredUsdc = cfg.tradeSol * p;
+  ensureDailyReset();
+  if (dailyPnL <= -Math.abs(cfg.maxDailyLoss)) {
+    isPaused = true;
+    throw new Error(`تم بلوغ حد الخسارة اليومية ($${cfg.maxDailyLoss}). التداول متوقف حتى الغد أو إعادة الضبط.`);
+  }
+
+  const tradeSize = resolveTradeSol(p);
+  const requiredUsdc = tradeSize * p;
+
   if (wallet) {
     await refreshBalances();
     if (solBal < MIN_FEES) throw new Error(`رصيد SOL غير كافٍ للرسوم (${solBal.toFixed(4)})`);
-    if (usdcBal < requiredUsdc * 1.01) throw new Error(`رصيد USDC غير كافٍ ($${usdcBal.toFixed(2)})`);
-  } else if (usdcBal < requiredUsdc) throw new Error("الرصيد التجريبي USDC غير كافٍ");
+    if (usdcBal < requiredUsdc * 1.02) throw new Error(`رصيد USDC غير كافٍ ($${usdcBal.toFixed(2)}) لحجم ${tradeSize} SOL`);
+  } else if (usdcBal < requiredUsdc) {
+    throw new Error("الرصيد التجريبي USDC غير كافٍ");
+  }
 
   const prevSol = solBal;
-  await notify(`${reason} بسعر $${p.toFixed(2)}`);
+  await notify(`${reason} | حجم: ${tradeSize} SOL بسعر $${p.toFixed(2)}`);
   await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
 
   if (wallet) {
     await refreshBalances();
     const bought = solBal - prevSol;
-    heldSolAmount = bought > 0.001 ? bought : cfg.tradeSol;
-  } else { usdcBal -= requiredUsdc; solBal += cfg.tradeSol; heldSolAmount = cfg.tradeSol; }
+    heldSolAmount = bought > 0.001 ? bought : tradeSize;
+  } else {
+    usdcBal -= requiredUsdc;
+    solBal += tradeSize;
+    heldSolAmount = tradeSize;
+  }
   recordMarker("BUY", p);
-  pos = "SOL"; entryPrice = p; peakProfitPrice = p; dipActive = false; profitTrailActive = false;
+  pos = "SOL";
+  entryPrice = p;
+  peakProfitPrice = p;
+  dipActive = false;
+  profitTrailActive = false;
 }
 
 async function executeSell(p: number, reason: string, applyCooldown = false) {
@@ -497,37 +596,74 @@ async function executeSell(p: number, reason: string, applyCooldown = false) {
   if (sellAmt <= 0.001) throw new Error("لا توجد كمية SOL كافية للبيع");
 
   const grossPnL = entryPrice > 0 ? (p - entryPrice) * sellAmt : 0;
-  const estFeesUsd = (sellAmt * p) * (ROUND_TRIP_FEE_PCT / 100) + 0.015;
+  const estFeesUsd = estimateRoundTripFeesUsd(sellAmt, p);
   const netTradePnL = entryPrice > 0 ? grossPnL - estFeesUsd : 0;
+
+  // تجنب جني ربح شكلي إذا كان الصافي بعد الرسوم ضعيفاً (إلا إذا كان ستوب لوز)
+  if (!applyCooldown && entryPrice > 0) {
+    const netPct = (netTradePnL / (entryPrice * sellAmt)) * 100;
+    if (netPct < cfg.minNetProfitPct && p >= entryPrice) {
+      softLog("weak-profit", `⏸️ تأجيل البيع: صافي الربح بعد الرسوم ضعيف (${netPct.toFixed(2)}%)`);
+      return;
+    }
+  }
 
   await notify(`محاولة بيع: ${reason} بسعر $${p.toFixed(2)}`);
   await executeSwapSmart(SOL_MINT, USDC_MINT, sellAmt * 1e9);
-  if (wallet) await refreshBalances(); else { usdcBal += (sellAmt * p) - estFeesUsd; solBal = Math.max(0, solBal - sellAmt); }
+  if (wallet) await refreshBalances();
+  else {
+    usdcBal += (sellAmt * p) - estFeesUsd;
+    solBal = Math.max(0, solBal - sellAmt);
+  }
 
-  // Realized statistics are updated only after the swap call completes successfully.
   totalPnL += netTradePnL;
-  if (netTradePnL >= 0) { winCount++; consecutiveLosses = 0; } else { lossCount++; consecutiveLosses++; }
-  await notify(`${reason} بسعر $${p.toFixed(2)} | صافي تقديري: ${netTradePnL >= 0 ? "+" : ""}$${netTradePnL.toFixed(2)}`);
+  dailyPnL += netTradePnL;
+  if (netTradePnL >= 0) {
+    winCount++;
+    consecutiveLosses = 0;
+  } else {
+    lossCount++;
+    consecutiveLosses++;
+  }
+  await notify(`${reason} بسعر $${p.toFixed(2)} | صافي تقديري: ${netTradePnL >= 0 ? "+" : ""}$${netTradePnL.toFixed(2)} | يومي: ${dailyPnL >= 0 ? "+" : ""}$${dailyPnL.toFixed(2)}`);
 
   recordMarker("SELL", p);
-  pos = "USDC"; highPrice = p; entryPrice = 0; peakProfitPrice = 0; profitTrailActive = false;
+  pos = "USDC";
+  highPrice = p;
+  entryPrice = 0;
+  peakProfitPrice = 0;
+  profitTrailActive = false;
   if (applyCooldown) cooldownUntil = Date.now() + cfg.cooldownMinutes * 60 * 1000;
   if (consecutiveLosses >= cfg.maxConsecutiveLoss) {
     isPaused = true;
     await notify(`🚨 قاطع الأمان: تم إيقاف التداول الآلي بعد ${consecutiveLosses} خسائر متتالية.`);
   }
+  if (dailyPnL <= -Math.abs(cfg.maxDailyLoss)) {
+    isPaused = true;
+    await notify(`🚨 قاطع يومي: الخسارة اليومية بلغت $${Math.abs(dailyPnL).toFixed(2)}. تم إيقاف التداول.`);
+  }
+}
+
+function isTrendAllowed(price: number, ema: number): boolean {
+  if (!cfg.requireUptrend) return true;
+  if (ema <= 0) return true;
+  const gapPct = ((ema - price) / ema) * 100;
+  // يسمح بالشراء إذا كان السعر فوق EMA أو تحته بمسافة محدودة فقط
+  return gapPct <= cfg.emaTrendGapPct;
 }
 
 async function tick() {
   if (isTrading) return;
   isTrading = true;
   try {
+    ensureDailyReset();
     const p = await getLivePrice();
     if (!Number.isFinite(p) || p <= 0) throw new Error("مصدر السعر أعاد قيمة غير صالحة");
-    lastPrice = p; recordCandle(p);
+    lastPrice = p;
+    recordCandle(p);
 
     if (!hasEnoughStrategyData()) {
-      if (!isPaused) addLog(`⏳ جمع بيانات الشموع: ${candles.length} شمعة؛ التداول الآلي محجوب حتى تتوفر ${MIN_STRATEGY_CANDLES} شمعة دقيقة مكتملة.`);
+      softLog("collecting", `⏳ جمع بيانات الشموع: ${candles.length} شمعة؛ التداول الآلي محجوب حتى تتوفر ${MIN_STRATEGY_CANDLES} شمعة دقيقة مكتملة.`);
       return;
     }
     if (isPaused || Date.now() < cooldownUntil) return;
@@ -538,17 +674,28 @@ async function tick() {
       if (!dipActive) {
         highPrice = Math.max(highPrice, p);
         const drop = Math.max(0, ((highPrice - p) / highPrice) * 100);
-        addLog(`مراقبة [${activeSource}] | السعر: $${p.toFixed(2)} | هبوط: -${drop.toFixed(2)}% | RSI: ${currentRSI.toFixed(1)}`);
-        if (drop >= cfg.dipTrigger || (currentRSI <= cfg.rsiMaxBuy && p < curEMA)) {
-          dipActive = true; lowPrice = p;
-          addLog(`🎯 تفعيل ترقب القاع (RSI: ${currentRSI.toFixed(1)}) عند $${p.toFixed(2)}`);
+        softLog("watch", `مراقبة [${activeSource}] | السعر: $${p.toFixed(2)} | هبوط: -${drop.toFixed(2)}% | RSI: ${currentRSI.toFixed(1)} | EMA: $${curEMA.toFixed(2)}`);
+        const rsiOk = currentRSI <= cfg.rsiMaxBuy;
+        const dipOk = drop >= cfg.dipTrigger;
+        const trendOk = isTrendAllowed(p, curEMA);
+        if ((dipOk || (rsiOk && p < curEMA)) && trendOk) {
+          dipActive = true;
+          lowPrice = p;
+          addLog(`🎯 تفعيل ترقب القاع (RSI: ${currentRSI.toFixed(1)} | هبوط ${drop.toFixed(2)}%) عند $${p.toFixed(2)}`);
+        } else if ((dipOk || rsiOk) && !trendOk) {
+          softLog("trend-block", `⛔ تم تجاهل إشارة شراء بسبب الاتجاه الهابط (السعر تحت EMA بأكثر من ${cfg.emaTrendGapPct}%)`);
         }
       } else {
         if (p < lowPrice) lowPrice = p;
         const bounce = ((p - lowPrice) / lowPrice) * 100;
-        if (bounce >= 2.0) { dipActive = false; highPrice = p; return; }
-        addLog(`ترقب ارتداد | السعر: $${p.toFixed(2)} | ارتداد: +${bounce.toFixed(2)}% | RSI: ${currentRSI.toFixed(1)}`);
-        if (bounce >= cfg.buyBounce && currentRSI < 55) {
+        if (bounce >= cfg.cancelDipBounce) {
+          dipActive = false;
+          highPrice = p;
+          softLog("dip-cancel", `↩️ إلغاء ترقب القاع بعد ارتداد قوي +${bounce.toFixed(2)}% بدون شروط شراء كاملة`);
+          return;
+        }
+        softLog("bounce", `ترقب ارتداد | السعر: $${p.toFixed(2)} | ارتداد: +${bounce.toFixed(2)}% | RSI: ${currentRSI.toFixed(1)}`);
+        if (bounce >= cfg.buyBounce && currentRSI < 55 && isTrendAllowed(p, curEMA)) {
           await executeBuy(p, `📉 شراء بالمؤشرات (RSI: ${currentRSI.toFixed(1)} | ارتداد +${bounce.toFixed(2)}%)`);
         }
       }
@@ -556,9 +703,10 @@ async function tick() {
       if (entryPrice === 0) entryPrice = p;
       const chg = ((p - entryPrice) / entryPrice) * 100;
       if (!profitTrailActive) {
-        addLog(`مراقبة بيع | السعر: $${p.toFixed(2)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%) | RSI: ${currentRSI.toFixed(1)}`);
-        if (chg >= cfg.profitTrigger || (chg >= 1.5 && currentRSI >= 72)) {
-          profitTrailActive = true; peakProfitPrice = p;
+        softLog("hold", `مراقبة بيع | السعر: $${p.toFixed(2)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%) | RSI: ${currentRSI.toFixed(1)}`);
+        if (chg >= cfg.profitTrigger || (chg >= 1.6 && currentRSI >= 72)) {
+          profitTrailActive = true;
+          peakProfitPrice = p;
           addLog(`🚀 تفعيل ملاحقة الربح عند $${p.toFixed(2)}`);
         } else if (chg <= -cfg.stopLoss) {
           await executeSell(p, `🛑 وقف خسارة (${chg.toFixed(2)}%)`, true);
@@ -566,7 +714,7 @@ async function tick() {
       } else {
         if (p > peakProfitPrice) peakProfitPrice = p;
         const dropFromPeak = ((peakProfitPrice - p) / peakProfitPrice) * 100;
-        addLog(`ملاحقة القمة | السعر: $${p.toFixed(2)} | القمة: $${peakProfitPrice.toFixed(2)} (-${dropFromPeak.toFixed(2)}%)`);
+        softLog("trail", `ملاحقة القمة | السعر: $${p.toFixed(2)} | القمة: $${peakProfitPrice.toFixed(2)} (-${dropFromPeak.toFixed(2)}%)`);
         if (dropFromPeak >= cfg.trailDrop) {
           await executeSell(p, `📈 جني ربح متتبع (+${chg.toFixed(2)}%)`, false);
         }
@@ -577,8 +725,7 @@ async function tick() {
       isPaused = true;
       await notify(`🚨 تم إيقاف التداول للحماية: حالة المعاملة غير مؤكدة. افحص التوقيع والمحفظة قبل استئناف التداول. ${e.message}`);
     } else addLog(`⚠️ خطأ: ${e instanceof Error ? e.message : e}`);
-  }
-  finally {
+  } finally {
     isTrading = false;
     if (chartResetPending) clearHourlyChartMemory();
   }
@@ -586,8 +733,16 @@ async function tick() {
 
 async function startEngine() {
   await loadHistory();
-  try { const p = await getLivePrice(); await syncState(p); } catch (e) { addLog(`⚠️ خطأ أولي: ${e}`); }
-  const runLoop = async () => { await tick(); setTimeout(runLoop, 6000); };
+  try {
+    const p = await getLivePrice();
+    await syncState(p);
+  } catch (e) {
+    addLog(`⚠️ خطأ أولي: ${e}`);
+  }
+  const runLoop = async () => {
+    await tick();
+    setTimeout(runLoop, 6000);
+  };
   setTimeout(runLoop, 6000);
 }
 
@@ -611,13 +766,32 @@ Deno.serve({ port: PORT }, async (req) => {
     const timeframe = CHART_TIMEFRAMES.includes(requestedTimeframe as any) ? requestedTimeframe : 1;
     const selectedCandles = chartSeries[timeframe] || candles;
     return Response.json({
-      authorized, isReal: Boolean(wallet), isPaused, position: pos, lastPrice, entryPrice, rsi: currentRSI,
-      usdcBal: authorized ? usdcBal : 0, solBal: authorized ? solBal : 0,
-      totalPnL, winCount, lossCount, cfg, candles: selectedCandles,
-      ema: calculateEMA(selectedCandles, 20), markers, logs, timeframe,
-      chartResetAt: lastChartResetAt, nextChartResetAt: lastChartResetAt + CHART_RESET_INTERVAL_MS,
-      chartStorage: "RAM_ONLY", strategyReady: hasEnoughStrategyData(),
-      strategyCandles: candles.length, maxCandles: MAX_CANDLES
+      authorized,
+      isReal: Boolean(wallet),
+      isPaused,
+      position: pos,
+      lastPrice,
+      entryPrice,
+      rsi: currentRSI,
+      usdcBal: authorized ? usdcBal : 0,
+      solBal: authorized ? solBal : 0,
+      totalPnL,
+      dailyPnL,
+      winCount,
+      lossCount,
+      consecutiveLosses,
+      cfg,
+      candles: selectedCandles,
+      ema: calculateEMA(selectedCandles, 20),
+      markers,
+      logs,
+      timeframe,
+      chartResetAt: lastChartResetAt,
+      nextChartResetAt: lastChartResetAt + CHART_RESET_INTERVAL_MS,
+      chartStorage: "RAM_ONLY",
+      strategyReady: hasEnoughStrategyData(),
+      strategyCandles: candles.length,
+      maxCandles: MAX_CANDLES
     }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } });
   }
 
@@ -628,7 +802,8 @@ Deno.serve({ port: PORT }, async (req) => {
       const body = await req.json();
       const action = body?.action;
       if (action === "TOGGLE_PAUSE") {
-        isPaused = !isPaused; if (!isPaused) consecutiveLosses = 0;
+        isPaused = !isPaused;
+        if (!isPaused) consecutiveLosses = 0;
         await notify(isPaused ? "⏸️ تم إيقاف التداول الآلي" : "▶️ تم تشغيل التداول الآلي");
         return Response.json({ ok: true });
       }
@@ -637,28 +812,44 @@ Deno.serve({ port: PORT }, async (req) => {
         if (pos === "SOL") return Response.json({ error: "أنت داخل صفقة SOL بالفعل" }, { status: 400 });
         if (!Number.isFinite(lastPrice) || lastPrice <= 0) return Response.json({ error: "السعر غير متاح" }, { status: 503 });
         isTrading = true;
-        try { await executeBuy(lastPrice, "🟢 أمر شراء يدوي"); return Response.json({ ok: true }); }
-        finally { isTrading = false; }
+        try {
+          await executeBuy(lastPrice, "🟢 أمر شراء يدوي");
+          return Response.json({ ok: true });
+        } finally { isTrading = false; }
       }
       if (action === "SELL") {
         if (isTrading) return Response.json({ error: "هناك عملية تداول قيد التنفيذ" }, { status: 409 });
         if (pos === "USDC") return Response.json({ error: "لا توجد صفقة SOL تابعة لجلسة البوت" }, { status: 400 });
         if (!Number.isFinite(lastPrice) || lastPrice <= 0) return Response.json({ error: "السعر غير متاح" }, { status: 503 });
         isTrading = true;
-        try { await executeSell(lastPrice, "🔴 أمر بيع طارئ", false); return Response.json({ ok: true }); }
-        finally { isTrading = false; }
+        try {
+          await executeSell(lastPrice, "🔴 أمر بيع طارئ", false);
+          return Response.json({ ok: true });
+        } finally { isTrading = false; }
       }
       if (action === "RECLAIM_RENT") {
         if (isTrading) return Response.json({ error: "انتظر انتهاء التداول الحالي" }, { status: 409 });
         isTrading = true;
         try {
           const res = await reclaimRent();
-          return Response.json({ ok: true, msg: res.closed > 0 ? `✅ تم إغلاق ${res.closed} حساب واسترداد ~${res.reclaimedSol.toFixed(4)} SOL` : "ℹ️ محفظتك نظيفة!" });
+          return Response.json({
+            ok: true,
+            msg: res.closed > 0
+              ? `✅ تم إغلاق ${res.closed} حساب واسترداد ~${res.reclaimedSol.toFixed(4)} SOL`
+              : "ℹ️ محفظتك نظيفة!"
+          });
         } finally { isTrading = false; }
       }
       if (action === "RESET_STATS") {
-        totalPnL = 0; winCount = 0; lossCount = 0; consecutiveLosses = 0; markers.length = 0; logs.length = 0;
-        addLog("🧹 تم مسح السجل وتصفير الإحصائيات"); return Response.json({ ok: true });
+        totalPnL = 0;
+        dailyPnL = 0;
+        winCount = 0;
+        lossCount = 0;
+        consecutiveLosses = 0;
+        markers.length = 0;
+        logs.length = 0;
+        addLog("🧹 تم مسح السجل وتصفير الإحصائيات");
+        return Response.json({ ok: true });
       }
       if (action === "UPDATE_CFG") {
         if (body.dexEngine === "JUPITER" || body.dexEngine === "RAYDIUM") cfg.dexEngine = body.dexEngine;
@@ -667,12 +858,19 @@ Deno.serve({ port: PORT }, async (req) => {
         const slip = Number(body.slippageBps); if (slip >= 10 && slip <= 1000) cfg.slippageBps = slip;
         const dip = Number(body.dipTrigger); if (dip >= 0.2 && dip <= 30) cfg.dipTrigger = dip;
         const bounce = Number(body.buyBounce); if (bounce >= 0.05 && bounce <= 15) cfg.buyBounce = bounce;
+        const cancelDip = Number(body.cancelDipBounce); if (cancelDip >= 0.5 && cancelDip <= 20) cfg.cancelDipBounce = cancelDip;
         const rsi = Number(body.rsiMaxBuy); if (rsi >= 15 && rsi <= 65) cfg.rsiMaxBuy = rsi;
         const tp = Number(body.profitTrigger); if (tp >= 0.5 && tp <= 100) cfg.profitTrigger = tp;
         const trail = Number(body.trailDrop); if (trail >= 0.05 && trail <= 20) cfg.trailDrop = trail;
         const sl = Number(body.stopLoss); if (sl >= 0.3 && sl <= 50) cfg.stopLoss = sl;
         const mLoss = Number(body.maxConsecutiveLoss); if (mLoss >= 1 && mLoss <= 20) cfg.maxConsecutiveLoss = Math.round(mLoss);
         const cd = Number(body.cooldownMinutes); if (cd >= 0 && cd <= 1440) cfg.cooldownMinutes = Math.round(cd);
+        const daily = Number(body.maxDailyLoss); if (daily >= 0.5 && daily <= 500) cfg.maxDailyLoss = daily;
+        const gap = Number(body.emaTrendGapPct); if (gap >= 0.1 && gap <= 10) cfg.emaTrendGapPct = gap;
+        if (typeof body.requireUptrend === "boolean") cfg.requireUptrend = body.requireUptrend;
+        if (typeof body.useDynamicSize === "boolean") cfg.useDynamicSize = body.useDynamicSize;
+        const pct = Number(body.sizePctOfBalance); if (pct >= 5 && pct <= 80) cfg.sizePctOfBalance = pct;
+        const minNet = Number(body.minNetProfitPct); if (minNet >= 0 && minNet <= 5) cfg.minNetProfitPct = minNet;
         addLog("⚙️ تم تحديث الإعدادات بنجاح");
         return Response.json({ ok: true, msg: "✅ تم حفظ وتطبيق الإعدادات!" });
       }
@@ -694,5 +892,4 @@ Deno.serve({ port: PORT }, async (req) => {
 });
 
 startEngine();
-// RAM-only chart maintenance every hour; history is retained up to MAX_CANDLES. No disk storage.
 setInterval(clearHourlyChartMemory, CHART_RESET_INTERVAL_MS);

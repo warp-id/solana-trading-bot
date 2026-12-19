@@ -497,3 +497,71 @@ async function ref() {
 requestAnimationFrame(renderLoop);
 ref();
 setInterval(ref, 2500);
+
+// ============================================================
+// Premium trading-terminal layout (presentation only).
+// Trading logic, API routes, commands and data polling are unchanged.
+// ============================================================
+document.body.classList.add("nox-dashboard");
+[topB, grd, ctrlBox, settingsPanel, chartWrap, lBox].forEach((node, i) => {
+  node.classList.add(["nox-header","nox-stats","nox-controls","nox-settings","nox-chart","nox-activity"][i]);
+});
+themeStyle.textContent += `
+.nox-dashboard{
+  width:min(100%,1480px)!important;max-width:1480px!important;margin:0 auto!important;
+  padding:22px!important;box-sizing:border-box!important;display:grid!important;
+  grid-template-columns:minmax(0,1.18fr) minmax(320px,.82fr);
+  grid-template-areas:"header header" "chart stats" "controls activity" "settings settings";
+  gap:16px!important;align-items:start;
+  background:radial-gradient(ellipse at 12% 0%,rgba(37,99,235,.16),transparent 36%),#070b14!important;
+}
+.nox-dashboard>.nox-header{grid-area:header;margin:0!important;min-height:66px;padding:14px 20px!important;position:relative}
+.nox-dashboard>.nox-stats{grid-area:stats;margin:0!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+.nox-dashboard>.nox-stats>div{min-height:76px;padding:15px!important;border-radius:14px!important;background:linear-gradient(145deg,rgba(20,30,51,.96),rgba(10,16,29,.96))!important;border:1px solid rgba(100,150,220,.15)!important;box-shadow:0 10px 28px rgba(0,0,0,.2)!important}
+.nox-dashboard>.nox-stats>div:first-child{grid-column:span 2;min-height:94px}
+.nox-dashboard>.nox-stats>div:first-child>div:last-child{font-size:27px!important}
+.nox-dashboard>.nox-controls{grid-area:controls;margin:0!important;align-items:flex-start!important;flex-direction:column!important;padding:17px!important}
+.nox-dashboard>.nox-controls>div:last-child{width:100%;display:flex;flex-wrap:wrap;gap:9px!important}
+.nox-dashboard>.nox-controls button{min-height:40px;padding:9px 13px!important;border-radius:10px!important}
+.nox-dashboard>.nox-settings{grid-area:settings;margin:0!important}
+.nox-dashboard>.nox-chart{grid-area:chart;margin:0!important;min-width:0;padding:18px!important}
+.nox-dashboard>.nox-chart canvas{height:360px!important;background:linear-gradient(180deg,rgba(7,13,26,.98),rgba(8,13,24,.72))!important;border:1px solid rgba(100,140,200,.10)}
+.nox-dashboard>.nox-activity{grid-area:activity;min-width:0;padding:17px!important;margin:0!important}
+.nox-dashboard .theme-switcher{margin-inline-start:auto}
+.nox-dashboard .theme-switcher button{border-color:rgba(125,160,210,.25);background:rgba(20,35,60,.55);padding:8px 12px}
+.nox-dashboard button{transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
+.nox-dashboard button:hover{filter:brightness(1.13);transform:translateY(-1px)}
+.nox-dashboard input,.nox-dashboard select{min-height:40px;border-radius:10px!important}
+.nox-dashboard .nox-chart,.nox-dashboard .nox-activity,.nox-dashboard .nox-controls,.nox-dashboard .nox-settings,.nox-dashboard .nox-header{
+  border-color:rgba(100,150,220,.17)!important;box-shadow:0 14px 36px rgba(0,0,0,.24)!important
+}
+.nox-dashboard .nox-activity>div:last-child{max-height:390px!important;overflow:auto!important}
+.nox-dashboard[data-theme="light"],body[data-theme="light"].nox-dashboard{background:linear-gradient(135deg,#edf3fa,#e4ebf5)!important;color:#152238!important}
+body[data-theme="light"].nox-dashboard>.nox-stats>div{background:linear-gradient(145deg,#fff,#f5f8fc)!important;border-color:#d7e0ec!important;box-shadow:0 8px 24px rgba(30,50,80,.07)!important}
+body[data-theme="light"].nox-dashboard>.nox-header,body[data-theme="light"].nox-dashboard>.nox-chart,body[data-theme="light"].nox-dashboard>.nox-activity,body[data-theme="light"].nox-dashboard>.nox-controls,body[data-theme="light"].nox-dashboard>.nox-settings{background:rgba(255,255,255,.92)!important;border-color:#d6e0ed!important;color:#172033!important}
+body[data-theme="light"].nox-dashboard .nox-chart canvas{background:#f8fbff!important}
+body[data-theme="emerald"].nox-dashboard{background:radial-gradient(ellipse at 12% 0%,rgba(5,150,105,.18),transparent 38%),#04120f!important}
+body[data-theme="emerald"].nox-dashboard>.nox-stats>div{background:linear-gradient(145deg,rgba(6,45,37,.97),rgba(4,25,23,.97))!important;border-color:rgba(52,211,153,.18)!important}
+body[data-theme="cyber"].nox-dashboard{background:radial-gradient(ellipse at 12% 0%,rgba(168,85,247,.2),transparent 38%),#0c0615!important}
+body[data-theme="cyber"].nox-dashboard>.nox-stats>div{background:linear-gradient(145deg,rgba(42,17,61,.97),rgba(20,9,35,.97))!important;border-color:rgba(216,120,255,.2)!important}
+@media(max-width:900px){
+  .nox-dashboard{grid-template-columns:minmax(0,1fr) minmax(260px,.85fr);gap:12px!important;padding:14px!important}
+  .nox-dashboard>.nox-header{grid-column:1/-1}
+  .nox-dashboard>.nox-chart{grid-column:1}
+  .nox-dashboard>.nox-stats{grid-column:2}
+}
+@media(max-width:650px){
+  .nox-dashboard{display:flex!important;flex-direction:column!important;padding:10px!important;gap:11px!important}
+  .nox-dashboard>.nox-header,.nox-dashboard>.nox-stats,.nox-dashboard>.nox-controls,.nox-dashboard>.nox-settings,.nox-dashboard>.nox-chart,.nox-dashboard>.nox-activity{width:100%;box-sizing:border-box}
+  .nox-dashboard>.nox-header{padding:13px!important;gap:10px!important}
+  .nox-dashboard>.nox-header h2{font-size:16px!important}
+  .nox-dashboard>.nox-stats{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .nox-dashboard>.nox-stats>div{min-height:68px;padding:12px!important}
+  .nox-dashboard>.nox-chart{padding:12px!important}
+  .nox-dashboard>.nox-chart canvas{height:300px!important}
+  .nox-dashboard>.nox-controls>div:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nox-dashboard>.nox-controls button{width:100%;font-size:12px!important}
+  .nox-dashboard .theme-switcher{width:100%;margin:0}
+  .nox-dashboard .theme-switcher button{flex:1}
+}
+`;

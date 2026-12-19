@@ -23,38 +23,39 @@ body[data-theme="light"] .theme-switcher button{background:#fff;color:#334155}
 `;
 document.head.append(themeStyle);
 
-/* NOXBOT premium trading terminal skin — presentation only */
+/* NOXBOT responsive trading-terminal design */
 const premiumStyle = document.createElement("style");
 premiumStyle.textContent = `
-:root{color-scheme:dark;--nx-bg:#080a14;--nx-panel:rgba(16,19,36,.88);--nx-line:rgba(139,150,190,.16);--nx-text:#edf0ff;--nx-muted:#8f96b5;--nx-cyan:#50d7e8;--nx-violet:#9875ff;--nx-green:#36d6a0;--nx-red:#ff667f}
-html,body{min-height:100%;background:#080a14!important}
-body{max-width:1600px!important;width:100%!important;margin:0 auto!important;padding:24px!important;box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(0,1.65fr) minmax(300px,.85fr)!important;grid-template-areas:"header header" "stats stats" "controls controls" "settings settings" "chart log"!important;gap:18px!important;color:var(--nx-text)!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif!important;background:radial-gradient(ellipse at 12% 0%,rgba(80,74,170,.20),transparent 34%),radial-gradient(ellipse at 90% 8%,rgba(25,125,158,.12),transparent 30%),#080a14!important}
-body>div:nth-of-type(1){grid-area:header!important;background:linear-gradient(110deg,rgba(22,25,48,.96),rgba(13,18,34,.94))!important;border:1px solid var(--nx-line)!important;border-radius:20px!important;padding:18px 22px!important;box-shadow:0 16px 48px rgba(0,0,0,.28)!important}
-body>div:nth-of-type(2){grid-area:stats!important;display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:12px!important}
-body>div:nth-of-type(2)>div{background:linear-gradient(145deg,rgba(23,27,51,.96),rgba(13,17,33,.94))!important;border:1px solid var(--nx-line)!important;border-radius:16px!important;padding:16px!important;min-height:78px!important;box-shadow:0 10px 28px rgba(0,0,0,.18)!important}
-body>div:nth-of-type(2)>div>div:first-child{color:var(--nx-muted)!important;font-size:11px!important;letter-spacing:.2px}
-body>div:nth-of-type(2)>div>div:last-child{font-size:20px!important;font-weight:750!important;letter-spacing:-.5px}
-body>div:nth-of-type(3),body>div:nth-of-type(4),body>div:nth-of-type(5),body>div:nth-of-type(6){background:var(--nx-panel)!important;border:1px solid var(--nx-line)!important;border-radius:20px!important;box-shadow:0 16px 42px rgba(0,0,0,.24)!important;backdrop-filter:blur(18px)!important}
-body>div:nth-of-type(3){grid-area:controls!important;padding:16px 20px!important}
-body>div:nth-of-type(4){grid-area:settings!important}
-body>div:nth-of-type(5){grid-area:chart!important;padding:20px!important;min-width:0!important}
-body>div:nth-of-type(6){grid-area:log!important;padding:20px!important;min-width:0!important;align-self:start!important}
-body>div:nth-of-type(5) canvas{height:390px!important;background:linear-gradient(180deg,rgba(8,12,27,.98),rgba(11,15,31,.86))!important;border:1px solid rgba(139,150,190,.10)!important}
+:root{color-scheme:dark;--nx-bg:#080a14;--nx-panel:rgba(16,19,36,.9);--nx-line:rgba(139,150,190,.16);--nx-text:#edf0ff;--nx-muted:#9299b8;--nx-cyan:#50d7e8;--nx-violet:#9875ff;--nx-green:#36d6a0;--nx-red:#ff667f}
+html,body{min-height:100%;background:var(--nx-bg)!important}
+body{display:grid!important;grid-template-columns:minmax(0,1.7fr) minmax(280px,.8fr)!important;grid-template-areas:"header header" "stats stats" "controls controls" "settings settings" "chart log"!important;gap:18px!important;width:100%!important;max-width:1600px!important;margin:0 auto!important;padding:24px!important;box-sizing:border-box!important;color:var(--nx-text)!important;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif!important;background:radial-gradient(ellipse at 12% 0%,rgba(80,74,170,.2),transparent 34%),radial-gradient(ellipse at 90% 8%,rgba(25,125,158,.12),transparent 30%),#080a14!important}
+.nx-header{grid-area:header;background:linear-gradient(110deg,rgba(22,25,48,.97),rgba(13,18,34,.96))!important;border:1px solid var(--nx-line)!important;border-radius:20px!important;padding:18px 22px!important;box-shadow:0 16px 48px rgba(0,0,0,.28)!important}
+.nx-stats{grid-area:stats;display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:12px!important;margin:0!important}
+.nx-stats>div{background:linear-gradient(145deg,rgba(23,27,51,.97),rgba(13,17,33,.96))!important;border:1px solid var(--nx-line)!important;border-radius:16px!important;padding:16px!important;min-width:0!important;min-height:78px!important;box-shadow:0 10px 28px rgba(0,0,0,.18)!important}
+.nx-stats>div>div:first-child{color:var(--nx-muted)!important;font-size:11px!important}
+.nx-stats>div>div:last-child{font-size:clamp(15px,1.5vw,21px)!important;font-weight:750!important;letter-spacing:-.4px!important;overflow-wrap:anywhere}
+.nx-controls,.nx-settings,.nx-chart,.nx-log{background:var(--nx-panel)!important;border:1px solid var(--nx-line)!important;border-radius:20px!important;box-shadow:0 16px 42px rgba(0,0,0,.24)!important;backdrop-filter:blur(18px)!important;min-width:0!important}
+.nx-controls{grid-area:controls;padding:16px 20px!important}
+.nx-settings{grid-area:settings}
+.nx-chart{grid-area:chart;padding:20px!important}
+.nx-log{grid-area:log;padding:20px!important;align-self:start!important}
+.nx-chart canvas{height:390px!important;background:linear-gradient(180deg,rgba(8,12,27,.98),rgba(11,15,31,.86))!important;border:1px solid rgba(139,150,190,.1)!important}
 button{font-family:inherit!important;transition:transform .18s ease,filter .18s ease,box-shadow .18s ease!important}
 button:hover{filter:brightness(1.13)!important;transform:translateY(-1px)!important}
-input,select{border-radius:10px!important;border:1px solid rgba(139,150,190,.24)!important;background:#0b1020!important;color:#edf0ff!important;min-height:38px!important}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--nx-cyan)!important;outline-offset:2px!important}
+input,select{border-radius:10px!important;border:1px solid rgba(139,150,190,.24)!important;background:#0b1020!important;color:#edf0ff!important;min-height:40px!important}
 .theme-switcher button{border-color:var(--nx-line)!important;background:rgba(118,112,190,.12)!important;color:#d8dcf5!important}
 .theme-switcher button[aria-pressed="true"]{background:rgba(120,103,255,.22)!important;outline:1px solid var(--nx-violet)!important}
 body[data-theme="light"]{color-scheme:dark!important;color:var(--nx-text)!important;background:#080a14!important}
-body[data-theme="light"] div[style*="rgba(17,24,39"],body[data-theme="light"] div[style*="rgba(15,23,42"]{background:var(--nx-panel)!important;color:var(--nx-text)!important;border-color:var(--nx-line)!important}
+body[data-theme="light"] .nx-header,body[data-theme="light"] .nx-controls,body[data-theme="light"] .nx-settings,body[data-theme="light"] .nx-chart,body[data-theme="light"] .nx-log,body[data-theme="light"] .nx-stats>div{background:var(--nx-panel)!important;color:var(--nx-text)!important;border-color:var(--nx-line)!important}
 body[data-theme="light"] input,body[data-theme="light"] select{background:#0b1020!important;color:#edf0ff!important;border-color:rgba(139,150,190,.24)!important}
 body[data-theme="emerald"]{background:radial-gradient(ellipse at 12% 0%,rgba(16,120,90,.18),transparent 36%),#07110f!important}
 body[data-theme="cyber"]{background:radial-gradient(ellipse at 12% 0%,rgba(130,55,190,.22),transparent 36%),#0c0715!important}
-@media(max-width:1050px){body{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"header" "stats" "controls" "settings" "chart" "log"!important;padding:16px!important}body>div:nth-of-type(2){grid-template-columns:repeat(auto-fit,minmax(145px,1fr))!important}}
-@media(max-width:600px){body{padding:10px!important;gap:12px!important}body>div:nth-of-type(1){padding:14px!important}body>div:nth-of-type(2){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}body>div:nth-of-type(2)>div{padding:12px!important;min-height:68px!important}body>div:nth-of-type(2)>div>div:last-child{font-size:17px!important}body>div:nth-of-type(5),body>div:nth-of-type(6){padding:12px!important}body>div:nth-of-type(5) canvas{height:300px!important}}
+@media(max-width:1120px){body{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"header" "stats" "controls" "settings" "chart" "log"!important;padding:16px!important}.nx-stats{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media(max-width:650px){body{padding:10px!important;gap:12px!important}.nx-header{padding:14px!important}.nx-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}.nx-stats>div{padding:12px!important;min-height:68px!important}.nx-stats>div>div:last-child{font-size:17px!important}.nx-controls,.nx-chart,.nx-log{padding:12px!important}.nx-chart canvas{height:300px!important}.theme-switcher{width:100%}.theme-switcher button{flex:1;padding:8px 5px;font-size:10px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 `;
 document.head.append(premiumStyle);
-
 
 document.documentElement.dir = "rtl";
 document.body.style.cssText = "font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(circle at 15% 15%,#1e1b4b 0%,#090d16 45%,#04070d 100%);min-height:100vh;color:#f1f5f9;padding:18px;max-width:1080px;margin:auto;box-sizing:border-box";
@@ -62,6 +63,7 @@ const el = (t, s, x = "") => { const e = document.createElement(t); if (s) e.sty
 const glass = "background:rgba(17,24,39,0.74);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(148,163,184,0.16);box-shadow:0 8px 32px rgba(0,0,0,0.45);border-radius:16px;";
 
 const topB = el("div", glass + "display:flex;justify-content:space-between;align-items:center;padding:14px 20px;margin-bottom:16px;flex-wrap:wrap;gap:10px");
+topB.className = "nx-header";
 const bdg = el("span", "padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;background:#10b98122;color:#10b981;border:1px solid #10b981", "جاري الاتصال...");
 topB.append(el("h2", "margin:0;font-size:20px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;-webkit-text-fill-color:transparent", "⚡ منصة تداول سولانا | الشموع الاحترافية"), bdg);
 
@@ -91,6 +93,7 @@ applyTheme(activeTheme);
 
 
 const grd = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:12px;margin-bottom:16px");
+grd.className = "nx-stats";
 const mk = (t, col = "#38bdf8") => {
   const c = el("div", glass + "padding:14px 16px");
   const v = el("div", "font-size:17px;font-weight:700;color:" + col, "-");
@@ -106,6 +109,7 @@ const uV = mk("رصيد USDC", "#34d399");
 const sV = mk("رصيد SOL", "#c084fc");
 
 const ctrlBox = el("div", glass + "padding:14px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px");
+ctrlBox.className = "nx-controls";
 const lockInfo = el("span", "font-size:13px;color:#94a3b8", "🔒 التحكم والأرصدة مقفلة بكلمة مرور");
 const btnGrp = el("div", "display:flex;gap:8px;flex-wrap:wrap;align-items:center");
 const mkBtn = (txt, bg, col) => {
@@ -128,6 +132,7 @@ btnGrp.append(unlockBtn, ...adminBtns);
 ctrlBox.append(lockInfo, btnGrp);
 
 const settingsPanel = el("div", glass + "padding:18px;margin-bottom:16px;display:none;border:1px solid rgba(168,85,247,0.35)");
+settingsPanel.className = "nx-settings";
 const spHead = el("div", "display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid rgba(148,163,184,0.15);padding-bottom:10px");
 spHead.append(el("span", "font-size:15px;font-weight:700;color:#e2e8f0", "⚙️ التحكم الكامل في استراتيجية البوت والغاز والمنصة"), el("span", "font-size:12px;color:#a855f7", "تُطبق التغييرات فوراً في الرام"));
 
@@ -176,6 +181,13 @@ const inTrail = mkField("التراجع من القمة للبيع (%)", "number
 const inSl = mkField("نسبة وقف الخسارة (%)", "number", "0.1");
 const inMaxLoss = mkField("إيقاف تلقائي بعد X خسائر", "number", "1");
 const inCooldown = mkField("مدة التهدئة بعد الخسارة (دقيقة)", "number", "1");
+const inCancelBounce = mkField("إلغاء ترقب القاع بعد ارتداد (%)", "number", "0.1");
+const inDailyLoss = mkField("حد الخسارة اليومية بالدولار", "number", "0.1");
+const inEmaGap = mkField("السماح بالابتعاد عن EMA (%)", "number", "0.1");
+const inSizePct = mkField("نسبة الرصيد لكل صفقة (%)", "number", "1");
+const inMinNet = mkField("أقل صافي ربح للبيع (%)", "number", "0.05");
+const inRequireUptrend = mkField("اشتراط اتجاه صاعد", "select", "", [{val:"true",txt:"مفعل"},{val:"false",txt:"معطل"}]);
+const inDynamicSize = mkField("حجم صفقة ديناميكي حسب الرصيد", "select", "", [{val:"true",txt:"مفعل"},{val:"false",txt:"معطل"}]);
 
 const saveCfgBtn = mkBtn("💾 حفظ وتطبيق الإعدادات فوراً", "#10b98133", "#10b981");
 saveCfgBtn.style.width = "100%";
@@ -199,6 +211,13 @@ settingsToggleBtn.onclick = () => {
     inSl.value = c.stopLoss;
     inMaxLoss.value = c.maxConsecutiveLoss;
     inCooldown.value = c.cooldownMinutes;
+    inCancelBounce.value = c.cancelDipBounce;
+    inDailyLoss.value = c.maxDailyLoss;
+    inEmaGap.value = c.emaTrendGapPct;
+    inSizePct.value = c.sizePctOfBalance;
+    inMinNet.value = c.minNetProfitPct;
+    inRequireUptrend.value = String(c.requireUptrend);
+    inDynamicSize.value = String(c.useDynamicSize);
   }
 };
 
@@ -215,7 +234,14 @@ saveCfgBtn.onclick = () => {
     trailDrop: Number(inTrail.value),
     stopLoss: Number(inSl.value),
     maxConsecutiveLoss: Number(inMaxLoss.value),
-    cooldownMinutes: Number(inCooldown.value)
+    cooldownMinutes: Number(inCooldown.value),
+    cancelDipBounce: Number(inCancelBounce.value),
+    maxDailyLoss: Number(inDailyLoss.value),
+    emaTrendGapPct: Number(inEmaGap.value),
+    sizePctOfBalance: Number(inSizePct.value),
+    minNetProfitPct: Number(inMinNet.value),
+    requireUptrend: inRequireUptrend.value === "true",
+    useDynamicSize: inDynamicSize.value === "true"
   });
 };
 
@@ -279,6 +305,7 @@ reclaimBtn.onclick = () => sendCmd("RECLAIM_RENT");
 resetBtn.onclick = () => sendCmd("RESET_STATS");
 
 const chartWrap = el("div", glass + "padding:16px;margin-bottom:16px;position:relative");
+chartWrap.className = "nx-chart";
 const chartHead = el("div", "display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px");
 chartHead.append(el("span", "font-size:14px;font-weight:600;color:#e2e8f0", "📊 مخطط الشموع اليابانية متعدد الأطر + EMA 20"), el("span", "font-size:12px;color:#94a3b8", "🟡 EMA 20 | 🟣 الدخول | 🟢 الهدف | 🔴 وقف الخسارة"));
 const timeframeBar = el("div", "display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px");
@@ -307,22 +334,24 @@ cvs.style.cssText = "width:100%;height:360px;display:block;border-radius:10px;ba
 chartWrap.append(chartHead, timeframeBar, tip, cvs);
 
 const lBox = el("div", glass + "padding:16px");
+lBox.className = "nx-log";
 const lLst = el("div", "max-height:240px;overflow-y:auto;font-family:monospace;font-size:12px;line-height:1.7");
 lBox.append(el("div", "font-size:14px;font-weight:600;color:#e2e8f0;margin-bottom:10px", "📜 السجل المباشر والمؤشرات"), lLst);
 
 document.body.append(topB, grd, ctrlBox, settingsPanel, chartWrap, lBox);
 
-let latestData = null, smoothPrice = 0, lastLogHash = "", hoverX = -1;
+let latestData = null, smoothPrice = 0, lastLogHash = "", hoverX = -1, chartDirty = true, statusRequestInFlight = false;
 
-cvs.addEventListener("mousemove", e => { const r = cvs.getBoundingClientRect(); hoverX = e.clientX - r.left; });
-cvs.addEventListener("mouseleave", () => { hoverX = -1; tip.style.display = "none"; });
-cvs.addEventListener("touchmove", e => { if (e.touches[0]) { const r = cvs.getBoundingClientRect(); hoverX = e.touches[0].clientX - r.left; } });
+cvs.addEventListener("mousemove", e => { const r = cvs.getBoundingClientRect(); hoverX = e.clientX - r.left; chartDirty = true; });
+cvs.addEventListener("mouseleave", () => { hoverX = -1; tip.style.display = "none"; chartDirty = true; });
+cvs.addEventListener("touchmove", e => { if (e.touches[0]) { const r = cvs.getBoundingClientRect(); hoverX = e.touches[0].clientX - r.left; chartDirty = true; } }, {passive:true});
 
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
-  const W = cvs.clientWidth, H = 360;
+  const W = cvs.clientWidth, H = cvs.clientHeight || 360;
   if (cvs.width !== Math.round(W * dpr) || cvs.height !== Math.round(H * dpr)) {
     cvs.width = W * dpr; cvs.height = H * dpr;
+    chartDirty = true;
   }
 }
 window.addEventListener("resize", resizeCanvas);
@@ -336,6 +365,8 @@ function renderLoop() {
   else smoothPrice += (targetP - smoothPrice) * 0.14;
 
   pV.innerText = "$" + smoothPrice.toFixed(2);
+  if (!chartDirty && Math.abs(targetP - smoothPrice) < 0.015) return;
+  chartDirty = false;
 
   resizeCanvas();
   const dpr = window.devicePixelRatio || 1;
@@ -476,17 +507,20 @@ function renderLoop() {
 }
 
 async function ref() {
+  if (statusRequestInFlight) return;
+  statusRequestInFlight = true;
   try {
     const headers = adminPass ? { "x-admin-pass": adminPass } : {};
-    const res = await fetch(`/api/status?timeframe=${selectedTimeframe}`, { headers });
+    const res = await fetch(`/api/status?timeframe=${selectedTimeframe}`, { headers, cache: "no-store", signal: AbortSignal.timeout(7000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
     latestData = d;
+    chartDirty = true;
     const resetIn = Math.max(0, Math.ceil((Number(d.nextChartResetAt || 0) - Date.now()) / 60000));
     ramStatus.innerText = `RAM فقط · تنظيف بعد ${resetIn} دقيقة`;
     chartHead.firstChild.innerText = `📊 الشموع اليابانية (${selectedTimeframe === 60 ? "1 ساعة" : selectedTimeframe + " دقيقة"}) + EMA 20`;
 
-    bdg.innerText = (d.isReal ? "🟢 محفظة حقيقية" : "🧪 محاكاة تجريبية") + " | " + d.cfg.dexEngine;
+    bdg.innerText = (d.isReal ? "🟢 محفظة حقيقية" : "🧪 محاكاة تجريبية") + " | " + d.cfg.dexEngine + (d.strategyReady ? " | الاستراتيجية جاهزة" : " | يجمع بيانات الشموع");
     bdg.style.color = d.isReal ? "#10b981" : "#f59e0b";
     bdg.style.borderColor = d.isReal ? "#10b981" : "#f59e0b";
     bdg.style.background = d.isReal ? "#10b98122" : "#f59e0b22";
@@ -524,7 +558,12 @@ async function ref() {
         lLst.append(row);
       });
     }
-  } catch {}
+  } catch (e) {
+    bdg.innerText = "⚠️ تعذر تحديث البيانات";
+    bdg.style.color = "#ff667f";
+  } finally {
+    statusRequestInFlight = false;
+  }
 }
 
 requestAnimationFrame(renderLoop);

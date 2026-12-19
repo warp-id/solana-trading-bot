@@ -1,3 +1,28 @@
+
+/* Four selectable dashboard themes */
+const themeStyle = document.createElement("style");
+themeStyle.textContent = `
+:root{color-scheme:dark}
+body{transition:background .25s ease,color .25s ease!important}
+body[data-theme="midnight"]{background:radial-gradient(ellipse at 12% 8%,#172554 0%,#080d19 48%,#03050b 100%)!important;color:#eaf2ff!important}
+body[data-theme="light"]{background:linear-gradient(135deg,#eef4fb,#dce7f2)!important;color:#172033!important;color-scheme:light}
+body[data-theme="emerald"]{background:radial-gradient(ellipse at 15% 10%,#064e3b,#071a18 52%,#020b0a)!important;color:#e7fff5!important}
+body[data-theme="cyber"]{background:radial-gradient(ellipse at 15% 10%,#3b0764,#10051d 52%,#05030b)!important;color:#fff0ff!important}
+body[data-theme="light"] div[style*="rgba(17,24,39"],body[data-theme="light"] div[style*="rgba(15,23,42"]{background:rgba(255,255,255,.88)!important;border:1px solid #cbd5e1!important;box-shadow:0 8px 28px rgba(30,41,59,.09)!important;color:#172033!important}
+body[data-theme="light"] div[style*="color:#94a3b8"],body[data-theme="light"] span[style*="color:#94a3b8"]{color:#526176!important}
+body[data-theme="light"] canvas{background:#f8fbff!important}
+body[data-theme="midnight"] div[style*="rgba(17,24,39"],body[data-theme="midnight"] div[style*="rgba(15,23,42"]{background:rgba(12,20,36,.82)!important;border-color:rgba(96,165,250,.22)!important}
+body[data-theme="emerald"] div[style*="rgba(17,24,39"],body[data-theme="emerald"] div[style*="rgba(15,23,42"]{background:rgba(3,35,29,.84)!important;border-color:rgba(52,211,153,.25)!important;box-shadow:0 10px 32px rgba(0,0,0,.32)!important}
+body[data-theme="cyber"] div[style*="rgba(17,24,39"],body[data-theme="cyber"] div[style*="rgba(15,23,42"]{background:rgba(30,10,48,.82)!important;border-color:rgba(232,121,249,.3)!important;box-shadow:0 0 24px rgba(192,38,211,.12)!important}
+body[data-theme="light"] input,body[data-theme="light"] select{background:#fff!important;color:#172033!important;border-color:#cbd5e1!important}
+.theme-switcher{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.theme-switcher button{border:1px solid var(--theme-border,#64748b);border-radius:999px;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;background:rgba(100,116,139,.12);color:inherit}
+body[data-theme="light"] .theme-switcher button{background:#fff;color:#334155}
+.theme-switcher button[aria-pressed="true"]{outline:2px solid #38bdf8;outline-offset:2px}
+@media(max-width:600px){body{padding:10px!important}.theme-switcher{width:100%}.theme-switcher button{flex:1}.theme-switcher button{padding:8px 5px}.theme-switcher button{font-size:10px}}
+`;
+document.head.append(themeStyle);
+
 document.documentElement.dir = "rtl";
 document.body.style.cssText = "font-family:system-ui,-apple-system,sans-serif;background:radial-gradient(circle at 15% 15%,#1e1b4b 0%,#090d16 45%,#04070d 100%);min-height:100vh;color:#f1f5f9;padding:18px;max-width:1080px;margin:auto;box-sizing:border-box";
 const el = (t, s, x = "") => { const e = document.createElement(t); if (s) e.style.cssText = s; e.innerText = x; return e; };
@@ -6,6 +31,31 @@ const glass = "background:rgba(17,24,39,0.74);backdrop-filter:blur(14px);-webkit
 const topB = el("div", glass + "display:flex;justify-content:space-between;align-items:center;padding:14px 20px;margin-bottom:16px;flex-wrap:wrap;gap:10px");
 const bdg = el("span", "padding:6px 14px;border-radius:20px;font-size:13px;font-weight:600;background:#10b98122;color:#10b981;border:1px solid #10b981", "جاري الاتصال...");
 topB.append(el("h2", "margin:0;font-size:20px;background:linear-gradient(90deg,#38bdf8,#a855f7);-webkit-background-clip:text;-webkit-text-fill-color:transparent", "⚡ منصة تداول سولانا | الشموع الاحترافية"), bdg);
+
+const themePicker = el("div", "theme-switcher");
+themePicker.setAttribute("aria-label","اختيار تصميم الواجهة");
+const themes = [
+  ["midnight","🌌 ليلي"],
+  ["light","☀️ فاتح"],
+  ["emerald","🌿 أخضر"],
+  ["cyber","💜 سايبري"]
+];
+let activeTheme = localStorage.getItem("noxbot_theme") || "midnight";
+function applyTheme(name){
+  activeTheme = name;
+  document.body.dataset.theme = name;
+  localStorage.setItem("noxbot_theme",name);
+  themePicker.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.theme===name)));
+}
+themes.forEach(([name,label])=>{
+  const b=el("button","",label);
+  b.type="button"; b.dataset.theme=name;
+  b.onclick=()=>applyTheme(name);
+  themePicker.append(b);
+});
+topB.append(themePicker);
+applyTheme(activeTheme);
+
 
 const grd = el("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:12px;margin-bottom:16px");
 const mk = (t, col = "#38bdf8") => {

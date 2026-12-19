@@ -590,7 +590,7 @@ async function executeBuy(p: number, reason: string) {
   profitTrailActive = false;
 }
 
-async function executeSell(p: number, reason: string, applyCooldown = false) {
+async function executeSell(p: number, reason: string, applyCooldown = false, forceSell = false) {
   if (p <= 0) throw new Error("السعر غير متاح حالياً");
   const sellAmt = wallet ? Math.min(heldSolAmount, Math.max(0, solBal - MIN_FEES)) : heldSolAmount;
   if (sellAmt <= 0.001) throw new Error("لا توجد كمية SOL كافية للبيع");
@@ -600,7 +600,7 @@ async function executeSell(p: number, reason: string, applyCooldown = false) {
   const netTradePnL = entryPrice > 0 ? grossPnL - estFeesUsd : 0;
 
   // تجنب جني ربح شكلي إذا كان الصافي بعد الرسوم ضعيفاً (إلا إذا كان ستوب لوز)
-  if (!applyCooldown && entryPrice > 0) {
+  if (!forceSell && !applyCooldown && entryPrice > 0) {
     const netPct = (netTradePnL / (entryPrice * sellAmt)) * 100;
     if (netPct < cfg.minNetProfitPct && p >= entryPrice) {
       softLog("weak-profit", `⏸️ تأجيل البيع: صافي الربح بعد الرسوم ضعيف (${netPct.toFixed(2)}%)`);
@@ -823,7 +823,7 @@ Deno.serve({ port: PORT }, async (req) => {
         if (!Number.isFinite(lastPrice) || lastPrice <= 0) return Response.json({ error: "السعر غير متاح" }, { status: 503 });
         isTrading = true;
         try {
-          await executeSell(lastPrice, "🔴 أمر بيع طارئ", false);
+          await executeSell(lastPrice, "🔴 أمر بيع طارئ", false, true);
           return Response.json({ ok: true });
         } finally { isTrading = false; }
       }
